@@ -23,6 +23,9 @@ static bool s_force_sample;
 static uint8_t s_last_pct = BATTERY_MONITOR_PCT_UNKNOWN;
 static uint16_t s_last_mv;
 static bool s_has_last_sample_ms;
+static uint32_t s_implausible_count;
+static uint32_t s_implausible_log_ms;
+static bool s_implausible_logged;
 
 static uint32_t battery_monitor_interval_ms(void)
 {
@@ -97,11 +100,21 @@ bool battery_monitor_poll(uint32_t now_ms)
      * full scale), impossible for 4 AA cells. Drop it, keep the last valid
      * value, and log for diagnosis. */
     if (pack_mv > BATTERY_MONITOR_MAX_PLAUSIBLE_MV) {
-        app_log_info("app", "battery read implausible %u mV (mains %s): ignored",
-                     (unsigned)pack_mv,
-                     power_source_input_is_valid()
-                         ? (power_source_input_get() == POWER_SOURCE_MAINS ? "ON" : "OFF")
-                         : "?");
+        /* The first one is logged, then one summary per hour: a reading
+         * that is always wrong must not push everything else out of the
+         * log ring. */
+        s_implausible_count++;
+        if (!s_implausible_logged ||
+            (uint32_t)(now_ms - s_implausible_log_ms) >= BATTERY_MONITOR_IMPLAUSIBLE_LOG_MS) {
+            app_log_info("app", "battery read implausible %u mV (mains %s): ignored, %lu so far",
+                         (unsigned)pack_mv,
+                         power_source_input_is_valid()
+                             ? (power_source_input_get() == POWER_SOURCE_MAINS ? "ON" : "OFF")
+                             : "?",
+                         (unsigned long)s_implausible_count);
+            s_implausible_logged = true;
+            s_implausible_log_ms = now_ms;
+        }
         return false;
     }
 
@@ -137,6 +150,9 @@ void battery_monitor_force_sample(void)
 
 void battery_monitor_test_reset(void)
 {
+    s_implausible_count = 0u;
+    s_implausible_log_ms = 0u;
+    s_implausible_logged = false;
     s_last_pct = BATTERY_MONITOR_PCT_UNKNOWN;
     s_last_sample_ms = 0u;
     s_force_sample = false;

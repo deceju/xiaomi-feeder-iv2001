@@ -1,0 +1,46 @@
+diff --git a/middleware/third_party/mqtt/MQTTClient-C/src/MQTTClient.c b/middleware/third_party/mqtt/MQTTClient-C/src/MQTTClient.c
+--- a/middleware/third_party/mqtt/MQTTClient-C/src/MQTTClient.c
++++ b/middleware/third_party/mqtt/MQTTClient-C/src/MQTTClient.c
+@@ -34,7 +34,7 @@
+     MQTT_DBG("sendPack enter");
+     while (sent < length && !expired(timer))
+     {
+-        rc = c->ipstack->mqttwrite(c->ipstack, &c->buf[sent], length, left_ms(timer));
++        rc = c->ipstack->mqttwrite(c->ipstack, &c->buf[sent], length - sent, left_ms(timer));
+         if (rc < 0)  // there was an error writing the data
+             break;
+         sent += rc;
+diff --git a/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c b/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c
+--- a/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c
++++ b/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c
+@@ -176,6 +176,17 @@
+         MQTT_DBG("mqtt write timeout");
+         return -2;
+     } else if (ret == 1) {
++        /* A blocking write waits until every byte is queued: on a dead link
++           that is minutes. Bound it by the caller's timeout; a timed-out
++           write fails the packet and the client reconnects. */
++        struct timeval snd_tv;
++
++        snd_tv.tv_sec = timeout_ms / 1000;
++        snd_tv.tv_usec = (timeout_ms % 1000) * 1000;
++        if (snd_tv.tv_sec == 0 && snd_tv.tv_usec == 0) {
++            snd_tv.tv_usec = 1000;
++        }
++        (void)setsockopt(n->my_socket, SOL_SOCKET, SO_SNDTIMEO, &snd_tv, sizeof(snd_tv));
+         rc = write(n->my_socket, buffer, len);
+     }
+     return rc;
+diff --git a/project/mt7682_hdk/apps/mqtt_client/inc/lwipopts.h b/project/mt7682_hdk/apps/mqtt_client/inc/lwipopts.h
+--- a/project/mt7682_hdk/apps/mqtt_client/inc/lwipopts.h
++++ b/project/mt7682_hdk/apps/mqtt_client/inc/lwipopts.h
+@@ -49,6 +49,9 @@
+ //fix reuse address issue
+ #define SO_REUSE                        1
+ #define LWIP_SO_RCVTIMEO                1
++/* Bounded socket writes: an MQTT publish on a dead link must not block the
++   MQTT task for minutes (setsockopt SO_SNDTIMEO in mqtt_write). */
++#define LWIP_SO_SNDTIMEO                1
+ //for ip display
+ #define LWIP_NETIF_STATUS_CALLBACK      1
+ 

@@ -18,6 +18,8 @@ void battery_monitor_force_sample(void);
 #define BATTERY_MONITOR_ABSENT_MV    1500u
 /* 4 fresh alkaline cells read ~6.4 V; anything above this is a bad read. */
 #define BATTERY_MONITOR_MAX_PLAUSIBLE_MV  7500u
+/* Implausible readings: first logged, then one summary per hour. */
+#define BATTERY_MONITOR_IMPLAUSIBLE_LOG_MS (60u * 60u * 1000u)
 uint8_t battery_monitor_pct(void);
 /* Last valid pack voltage in mV, 0 before the first read. */
 uint16_t battery_monitor_last_mv(void);

@@ -79,6 +79,13 @@ broker redelivers (DUP flag set, same packet id as the message just handled,
 after a lost PUBACK) is dropped and logged, so a command such as
 `cmd/dispense` never runs twice.
 
+Socket writes are bounded: `mqtt_write` sets `SO_SNDTIMEO` to the remaining
+command timeout before each write (SDK patch `mqtt_write_bounded.patch`,
+which also enables `LWIP_SO_SNDTIMEO` and makes Paho's `sendPacket` resend
+only the unsent tail). On a dead link a publish fails within the command
+timeout instead of blocking the MQTT task until TCP gives up; the publish
+failure count then forces a reconnect.
+
 ### Reboot command
 
 `cmd/reboot` restarts the whole device. Payload is ignored (`{}`).

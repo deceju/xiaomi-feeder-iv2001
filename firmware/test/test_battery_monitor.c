@@ -1,5 +1,8 @@
 /* Tests: spec/30-processes/battery-monitoring.md § Sample interval */
 
+#include <string.h>
+
+#include "app_log.h"
 #include "unity.h"
 #include "test_mqtt_drain.h"
 
@@ -208,4 +211,33 @@ void test_battery_monitor_implausible_high_read_is_ignored(void)
     drain_outbox();
     TEST_ASSERT_EQUAL_UINT(before, fake_mqtt_port_state()->publish_calls);
     TEST_ASSERT_NOT_EQUAL(BATTERY_MONITOR_PCT_UNKNOWN, battery_monitor_pct());
+}
+
+static unsigned s_implausible_lines;
+
+static void battery_test_count_sink(const char *buf, size_t len, void *ctx)
+{
+    (void)ctx;
+    if (len > 0u && strstr(buf, "battery read implausible") != NULL) {
+        s_implausible_lines++;
+    }
+}
+
+/* Field: on mains the pack sense reads ~24.7 V every sample. Log the first,
+ * then one summary per hour, so the log ring keeps more than a few hours. */
+void test_battery_monitor_implausible_reads_log_once_per_hour(void)
+{
+    uint32_t t;
+
+    setup_battery_monitor(true);
+    battery_monitor_test_reset();
+    s_implausible_lines = 0u;
+    app_log_set_sink(battery_test_count_sink, NULL);
+    fake_adc_port_set_battery_mv(24700u);
+    for (t = 0u; t <= 65u * 60u * 1000u; t += 5u * 60u * 1000u) {
+        battery_monitor_force_sample();
+        (void)battery_monitor_poll(t);
+    }
+    app_log_clear_sink();
+    TEST_ASSERT_EQUAL_UINT(2u, s_implausible_lines);
 }

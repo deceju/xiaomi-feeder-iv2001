@@ -79,8 +79,9 @@ measurements. `[tune]`
 
 The pack is 4×AA (≤ ~6.4 V). A conversion above `[tune]` 7500 mV is a
 mis-read (floating mux pin near ADC full scale): it is discarded, the last
-good value is kept and `[battery] battery read implausible <mV> mV (mains
-<on|off>): ignored` is logged.
+good value is kept and `[app] battery read implausible <mV> mV (mains
+<on|off>): ignored, <n> so far` is logged for the first one, then at most once
+per hour, so a reading that is always wrong does not flood the log ring.
 
 ## Sample interval
 

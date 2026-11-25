@@ -142,7 +142,11 @@ iteration. The `app` task checks `motor` and `mqtt_io` on each display tick;
 the `mqtt_io` task checks `app`. A heartbeat unchanged for `[tune]` 60 s logs
 `[watch] task <name> stalled <n> s` once, increments `stalls` and raises E9.
 Nothing restarts the device: the user reboots when they choose. A task that
-resumes logs `[watch] task <name> resumed`.
+resumes logs `[watch] task <name> resumed after <n> s`.
+
+The E9 detail carries the time, so it survives a log ring that rolled over:
+`mqtt_io blocked since 41:12` while stalled, then `mqtt_io blocked 74 s at
+41:12` once it resumed (uptime h:mm when the task stopped beating).
 
 ## Crash note
 
