@@ -28,3 +28,4 @@ httpd_provision.patch
 httpd_select_1s.patch
 mqtt_sys_init_cache_dual_bank.patch
 mqtt_write_bounded.patch
+httpd_date_rfc1123.patch

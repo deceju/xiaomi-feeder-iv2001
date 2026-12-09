@@ -1,0 +1,72 @@
+diff --git a/middleware/third_party/httpd/src/proc.c b/middleware/third_party/httpd/src/proc.c
+--- a/middleware/third_party/httpd/src/proc.c
++++ b/middleware/third_party/httpd/src/proc.c
+@@ -409,7 +409,7 @@
+             "Content-Type: text/html; charset=utf-8\r\n"
+             "Content-Encoding: gzip\r\n"
+             "Connection: close\r\n\r\n",
+-            date, server_version);
++            server_version, date);
+     } else
+ #endif
+     {
+@@ -421,7 +421,7 @@
+             "Content-Type: %s\r\n"
+             "Last-Modified: %s\r\n"
+             "Connection: close\r\n\r\n",
+-            date, server_version, getmimetype(cn->actualfile), last_modified);
++            server_version, date, getmimetype(cn->actualfile), last_modified);
+     }
+ 
+     write_len = special_write(cn->networkdesc, sendbuf, strlen(sendbuf));
+@@ -1012,19 +1012,25 @@
+     char currentTime[32];
+ 
+      memset(&gt, 0, sizeof(struct tm));
++     memset(currentTime, 0, sizeof(currentTime));
+ 
+     if(HAL_RTC_STATUS_OK == hal_rtc_get_time(&r_time))
+     {
+         // TODO: not sure
+         // sntp.c sntp_set_system_time()
+-        gt.tm_year = r_time.rtc_year; // ?
+-        gt.tm_mon = r_time.rtc_mon; // ?
++        /* RTC: year since 2000, month 1-12. struct tm: year since 1900,
++           month 0-11. Unconverted, December (12) indexed past the month
++           table and the header came out unterminated. */
++        gt.tm_year = r_time.rtc_year + 100;
++        gt.tm_mon = (r_time.rtc_mon >= 1 && r_time.rtc_mon <= 12) ? r_time.rtc_mon - 1 : 0;
+         gt.tm_mday = r_time.rtc_day;
+         gt.tm_wday = r_time.rtc_week;
+         gt.tm_hour = r_time.rtc_hour;
+         gt.tm_min = r_time.rtc_min;
+         gt.tm_sec = r_time.rtc_sec;
+-        strftime(currentTime, sizeof(currentTime), rfc1123_format, &gt);
++        if (strftime(currentTime, sizeof(currentTime), rfc1123_format, &gt) == 0) {
++            currentTime[0] = '\0';
++        }
+     }
+     else
+     {
+@@ -1033,6 +1039,7 @@
+     }
+ 
+     memcpy(date, currentTime, 32);
++    date[31] = '\0';
+ 
+     HTTPD_DEBUGF((httpd, "[HTTPD] getCurrentTime() - date = %s\n", date));
+ }
+@@ -1044,9 +1051,12 @@
+ 
+     // gmtime_r(&fileTime, &gt);
+     gt = *localtime(&fileTime);
+-    strftime(time, sizeof(time), rfc1123_format, &gt);
++    if (strftime(time, sizeof(time), rfc1123_format, &gt) == 0) {
++        time[0] = '\0';
++    }
+ 
+     memcpy(date, time, 32);
++    date[31] = '\0';
+ 
+     HTTPD_DEBUGF((httpd, "[HTTPD] getFileTime() - fileTime = %ld, date = %s\n", (long)fileTime, date));
+ }
