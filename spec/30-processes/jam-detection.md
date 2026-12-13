@@ -33,10 +33,16 @@ select P1.7 = low. During dispense, the mux stays on motor path.
 Burst only: load between `[tune]` 220 mA and the sustained threshold for
 `[tune]` 2 s → jam (anti-jam reverse). Field trace: a stalled auger draws
 ~280 mA with the beam frozen; normal rotation is 70–150 mA. Without this rule
-the stall was only caught by the 8 s index timeout. The stock firmware has no
-reverse in its feeding service (log strings: "motor run too short, ignore this
-trigger", "bowl weigh not change too mach time, feed out abort", "stuck grain");
-its reverse appears only in the factory aging test.
+the stall was only caught by the 8 s index timeout. The stock firmware does
+reverse (disassembly, `grain_out_service`): after 8 s without an index pulse,
+or on over-current, it runs backwards; an index pulse while reversing means
+"reset success, continue" forwards; another timeout or over-current flips the
+direction again; past 2 flips (3 tries) it stops with "stuck grain". Its
+thresholds: ≥ 1000 mA instantaneous, > 250 mA held for 5 s (sampled every
+200 ms), minimum 3 s between index pulses, falling edge counted. Ours differ
+on purpose and are field-measured (see 01-physical-behavior in the rewrite
+kit): we sample the current continuously, so a 1000 mA instantaneous limit
+would trip on start-up inrush that a 200 ms sampler never sees.
 
 ## Index-pulse timeout
 
@@ -62,7 +68,7 @@ On jam signal from either path:
 | Step | Action | Timing |
 |------|--------|--------|
 | 1 | De-assert EN (P0.1 low) — stop forward | Immediate |
-| 2 | Assert PH = reverse (P0.0 low), wait direction-setup delay | `[tune]` 100 ms |
+| 2 | Assert PH = reverse (P0.0 low), wait direction-setup delay | `[tune]` 300 ms |
 | 3 | Assert EN — run reverse | `[tune]` 1 s reverse burst |
 | 4 | De-assert EN, re-check ADC | — |
 | 5 | If jam persists: toggle forward/reverse (wiggle sequence) | `[tune]` 500 ms each |

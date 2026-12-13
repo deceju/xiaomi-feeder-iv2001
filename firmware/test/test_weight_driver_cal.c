@@ -163,16 +163,29 @@ void test_weight_boot_settle_runs_once(void)
     TEST_ASSERT_EQUAL(CS1270_BOOT_MS, s_delay_total);
 }
 
-void test_weight_driver_read_requires_host_cal(void)
+/* No host calibration: the chip's factory grams minus the nominal bowl. */
+void test_weight_driver_reads_chip_grams_without_host_cal(void)
 {
     weight_dg_t dg;
     int32_t raw;
 
     driver_reset();
-    set_weight_rsp(100);
-    TEST_ASSERT_EQUAL(PORT_ERR_NOT_SUPPORTED, weight_read_dg(&s_state, &dg));
+    set_weight_rsp(WEIGH_BOWL_MASS_G + 42);
+    TEST_ASSERT_EQUAL(PORT_OK, weight_read_dg(&s_state, &dg));
+    TEST_ASSERT_EQUAL(420, dg);
     TEST_ASSERT_EQUAL(PORT_OK, weight_read_raw_grams(&s_state, &raw));
-    TEST_ASSERT_EQUAL(100, raw);
+    TEST_ASSERT_EQUAL(WEIGH_BOWL_MASS_G + 42, raw);
+}
+
+/* A calibration half done (zero, no span) is not used. */
+void test_weight_driver_partial_host_cal_is_not_used(void)
+{
+    weight_dg_t dg;
+
+    driver_reset();
+    set_weight_rsp(1000);
+    TEST_ASSERT_EQUAL(PORT_OK, weight_calibrate_zero(&s_state));
+    TEST_ASSERT_EQUAL(PORT_ERR_NOT_SUPPORTED, weight_read_dg(&s_state, &dg));
 }
 
 void test_weight_driver_read_requires_boot(void)
@@ -227,7 +240,8 @@ void test_weight_driver_read_food_with_bowl_and_contents(void)
 void test_weight_driver_cal_status(void)
 {
     driver_reset();
-    TEST_ASSERT_EQUAL(WEIGHT_CAL_UNCALIBRATED, weight_driver_cal_status(&s_state));
+    /* factory chip grams in use until a host calibration starts */
+    TEST_ASSERT_EQUAL(WEIGHT_CAL_SUCCESS, weight_driver_cal_status(&s_state));
 
     set_weight_rsp(1000);
     TEST_ASSERT_EQUAL(PORT_OK, weight_calibrate_zero(&s_state));

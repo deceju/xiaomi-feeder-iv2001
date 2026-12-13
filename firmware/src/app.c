@@ -683,6 +683,12 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
         return;
     }
 
+    /* A firmware update is being written: no button acts (stock does the same). */
+    if (feeder_runtime_ota_active()) {
+        app_log_info("app", "button ignored: firmware update in progress");
+        return;
+    }
+
     if (ev->id == BUTTON_ID_RESET && ev->kind == BUTTON_GESTURE_LONG) {
         app_factory_reset_now();  /* recessed pin-hole: not blocked by child lock */
         return;

@@ -39,7 +39,7 @@ Pins used by the application firmware. Directly exposed on the module.
 | ---- | ------ | ------ | ---------------------------------- | ---------------- |
 | P0.0 | 0x0001 | OUT    | SGM42507 PH (motor direction)      | `[probe]`        |
 | P0.1 | 0x0002 | OUT    | SGM42507 EN (motor enable)         | `[probe]`        |
-| P0.2 | 0x0004 | OUT    | CS1270 power enable                | `[probe-needed]` |
+| P0.2 | 0x0004 | OUT    | CS1270 power enable                | `[stock-fw]` (`cs1270_init` sets mask 0x0004 as output, high) |
 | P0.3 | 0x0008 | IN+IRQ | Rear power button (wake)           | `[probe]`        |
 | P0.4 | 0x0010 | IN     | Pin-hole reset button (active low) | `[probe]`        |
 | P0.5 | 0x0020 | OUT    | TM1637 / front panel power rail    | `[probe]`        |

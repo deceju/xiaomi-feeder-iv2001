@@ -72,10 +72,19 @@ when entering sleep or extended idle.
 
 ## Calibration
 
-2-point calibration is performed in host firmware and persisted in NVDM on
-external NOR flash (`calib/zero`, `calib/span_g`, `calib/span_raw`). CS1270
-on-chip EEPROM calibration (`3A 4C`) is **not** used — coefficients are lost
-when the ASSP is power-cycled via P0.2.
+The CS1270's factory calibration lives in its own EEPROM and survives
+power-gating via P0.2; its weight frames are already grams. The stock
+firmware never re-calibrates in the field: it powers the chip on and off and
+persists only a bowl zero (`cs1270.zero_point`, 357 g on the owner's unit).
+We never send `3A 4C` (calibrate) or `F6 6F` (zero): either would overwrite
+the factory calibration, which cannot be redone without reference masses.
+`make ci` fails if a source sends either.
+
+Without a host calibration (no `calib/zero` and no `calib/span_*`), the
+driver weighs with the chip grams: `food_dg = (chip_g − 350) × 10`, and the
+calibration status reads `success`. A host 2-point calibration, persisted in
+NVDM (`calib/zero`, `calib/span_g`, `calib/span_raw`), refines that; a
+calibration half done (zero without span) is not used.
 
 | Step | Mechanism | Trigger |
 |------|-----------|---------|
@@ -91,7 +100,7 @@ tenth-grams:
 (`3500` dg = 350 g bowl mass.) NVDM `calib/span_g` remains whole grams (350).
 
 The CS1270 must return a weight frame (`00`/`01` CMD3) during capture and
-read. Factory ASSP linearization supplies the raw counts; host cal maps them
+read. "Raw" here means chip grams (factory-linearised); host cal maps them
 to tenth-grams (see **Weigh driver boundary** above).
 
 Factory reset erases the `calib` namespace.

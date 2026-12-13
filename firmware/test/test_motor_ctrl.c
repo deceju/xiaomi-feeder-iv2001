@@ -362,8 +362,8 @@ void test_motor_ctrl_springback_reentry_is_not_a_portion(void)
     fake_motor_index_port_set_beam_open(false);
     TEST_ASSERT_TRUE(motor_ctrl_is_active());
 
-    step_ms(6000u);
-    fake_motor_index_port_set_beam_open(true);   /* next hole, half a turn later */
+    step_ms(5000u);
+    fake_motor_index_port_set_beam_open(true);   /* next hole, well inside the 8 s index timeout */
     step_ms(120u);
     TEST_ASSERT_FALSE(motor_ctrl_is_active());
 }

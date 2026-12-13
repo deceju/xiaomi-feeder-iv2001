@@ -127,6 +127,13 @@ released so lock-on/off does not look like a blocked gesture.
 
 - Blocked when child lock is active (see § Child lock).
 
+## During a firmware update
+
+While an OTA runs, every button gesture is ignored and logged
+(`button ignored: firmware update in progress`), as in the stock firmware.
+Dispense requests from any source are refused too (`refused: firmware
+update in progress`).
+
 ## Child lock
 
 ### Activation

@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#define MOTOR_PH_SETTLE_MS  100u
+#define MOTOR_PH_SETTLE_MS  300u   /* PH set to EN on: stock firmware value */
 #define MOTOR_RUN_MS_MAX    20000u
 
 #endif /* MOTOR_LIMITS_H */

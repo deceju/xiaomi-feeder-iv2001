@@ -36,6 +36,13 @@ san_flags="$host_flags -g -O1 -fsanitize=address,undefined -fno-omit-frame-point
 
 no_printf() { make -s -C "$TEST_DIR" check-no-printf; }
 
+# The CS1270's factory calibration is in its EEPROM; 3A 4C (calibrate) or
+# F6 6F (zero) would overwrite it for good. spec/30-processes/weighing.md
+no_cs1270_cal() {
+    ! grep -rniE "0x3a[u]?[[:space:]]*,[[:space:]]*0x4c|0xf6[u]?[[:space:]]*,[[:space:]]*0x6f" \
+        "$ROOT/firmware/src" "$ROOT/firmware/adapters" | grep -v "frame\[3\]"
+}
+
 # Every firmware source is in the target build, and every listed file exists.
 file_lists() {
     local mk="$ROOT/firmware/GCC/Makefile" rc=0 f name
@@ -119,6 +126,7 @@ arm_version() {
 }
 
 run "no printf in firmware/src" no_printf
+run "never send the CS1270 calibrate/zero commands" no_cs1270_cal
 run "build file lists match the sources" file_lists
 run "web bundle up to date and within budget" web_bundle
 run "web tests" web_tests

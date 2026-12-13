@@ -19,7 +19,8 @@ To read battery: set P1.7 = high → B1 (battery voltage divider) → COM → GP
 - During dispense, mux stays on motor path (P1.7 = low) for jam detection.
 - Battery reads happen **only** when motor is idle (commanded EN = P0.1 low —
   output latch, not pad sense; FAULT shares EN `[probe]`).
-- After switching mux, wait `[tune]` 1 ms settling time before sampling. `[ds:NC7SB3157]`
+- After switching the mux to the battery, wait `[tune]` 20 ms before sampling
+  (stock firmware value); the motor-current path keeps 1 ms. `[ds:NC7SB3157]`
 
 ## Sampling procedure
 

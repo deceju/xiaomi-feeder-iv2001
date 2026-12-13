@@ -666,6 +666,11 @@ dispense_submit_result_t dispense_submit_portions(uint8_t portions,
         return DISPENSE_SUBMIT_INVALID;
     }
 
+    if (feeder_runtime_ota_active()) {
+        app_log_info("dispense", "refused: firmware update in progress");
+        return DISPENSE_SUBMIT_BUSY;
+    }
+
     if (dispense_is_active()) {
         app_log_info("dispense", "busy");
         return DISPENSE_SUBMIT_BUSY;
@@ -704,6 +709,11 @@ dispense_submit_result_t dispense_submit_grams(uint8_t grams,
     if (grams < SCHEDULE_G_MIN || grams > SCHEDULE_G_MAX) {
         app_log_info("dispense", "rejected result=%d", (int)DISPENSE_SUBMIT_INVALID);
         return DISPENSE_SUBMIT_INVALID;
+    }
+
+    if (feeder_runtime_ota_active()) {
+        app_log_info("dispense", "refused: firmware update in progress");
+        return DISPENSE_SUBMIT_BUSY;
     }
 
     if (dispense_is_active()) {

@@ -142,7 +142,7 @@ void test_adc_battery_averages_ten_samples_and_restores_mux(void)
 
     TEST_ASSERT_EQUAL(PORT_OK, adc_driver_read_battery_mv(&s_state, &mv));
     TEST_ASSERT_EQUAL_UINT16(13750u, mv);
-    TEST_ASSERT_EQUAL(ADC_MUX_SETTLE_MS, (unsigned)fake_time_ticks());
+    TEST_ASSERT_EQUAL(ADC_BATTERY_MUX_SETTLE_MS, (unsigned)fake_time_ticks());
     TEST_ASSERT_FALSE(fake_gpio_expander_pin(BOARD_GPIO_ADC_MUX_PORT,
                                              BOARD_GPIO_ADC_MUX_PIN));
     TEST_ASSERT_EQUAL(2u, fake_gpio_expander_set_pin_calls());

@@ -61,7 +61,7 @@ After motor completion (success or stuck), before the job ends:
 | Step | Action | Timing |
 |------|--------|--------|
 | 1 | De-assert motor EN | Immediate (motor_ctrl) |
-| 2 | Wait for mechanical settle | `[tune]` 3 s |
+| 2 | Wait for mechanical settle | `[tune]` 5 s (stock firmware value) |
 | 3 | Blocking `read_dg` | — |
 | 4 | `dg_delivered = post_dg − baseline_dg`; event `grams` = rounded whole g; clamp ≥ 0 | — |
 | 5 | Publish MQTT `.../dispense/event`; refresh `.../bowl_weight` | — |
@@ -86,7 +86,7 @@ Motor is controlled through AW9523B (I2C @ 0x58) driving SGM42507.
 | Step | Action | Pin | Timing |
 |------|--------|-----|--------|
 | 1 | Assert PH = forward | P0.0 high | — |
-| 2 | Wait direction-setup delay | — | `[tune]` 100 ms `[ds:SGM42507]` |
+| 2 | Wait direction-setup delay | — | `[tune]` 300 ms (stock firmware value) |
 | 3 | Assert EN = run | P0.1 high | — |
 | 4 | Motor runs until index pulse count reached (portion mode) or batch duration elapsed | P0.7 beam-open edges | `[tune]` index-timeout 8 s if zero pulses; `[tune]` N pulses for N-portion run |
 | 5 | De-assert EN (coast) | P0.1 low | — |

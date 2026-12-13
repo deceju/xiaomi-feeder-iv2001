@@ -16,6 +16,15 @@ LinkIt Wi-Fi Developers Guide §2.1.5: set `sta_auto_connect=0`, then
 `wifi_config_reload_setting()` to connect. In-band Wi-Fi APIs run only from
 tasks after the scheduler starts (§2.1.6).
 
+## Country
+
+The SDK defaults are Taiwan (`CountryCode` TW, `CountryRegion` 5, 2.4 GHz
+channels 1–14). The stock firmware ran as FR. Before `wifi_init()` the
+adapter writes `common.CountryCode = FR`, `common.CountryRegion = 1` and
+`common.BGChannelTable = 1,13,0|` (channels 1–13), each only when it differs,
+so a normal boot writes nothing and a unit provisioned with the old values is
+fixed on its next boot (logged `[wifi] regulatory common.<key>: '<old>' -> '<new>'`).
+
 ## Connect sequence
 
 Association and DHCP run on the Wi-Fi connect task (not the CLI task).

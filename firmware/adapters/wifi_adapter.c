@@ -96,6 +96,35 @@ static void wifi_adapter_wipe_sta_caches(void)
     APP_LOG_I("wifi", "wiped STA profile + PMK caches");
 }
 
+/*
+ * Regulatory domain — spec/30-processes/wifi-lifecycle.md § Country.
+ * The SDK defaults are Taiwan (country region 5, 2.4 GHz channels 1-14);
+ * the stock firmware ran as FR. Write the European values before wifi_init()
+ * reads them, only when they differ (no flash write on a normal boot).
+ */
+static void wifi_adapter_set_nvdm_if_differs(const char *group, const char *key,
+                                             const char *value)
+{
+    char cur[24];
+    uint32_t len = sizeof(cur) - 1u;
+
+    memset(cur, 0, sizeof(cur));
+    if (nvdm_read_data_item(group, key, (uint8_t *)cur, &len) == NVDM_STATUS_OK &&
+        strcmp(cur, value) == 0) {
+        return;
+    }
+    nvdm_write_data_item(group, key, NVDM_DATA_ITEM_TYPE_STRING, (const uint8_t *)value,
+                         (uint32_t)strlen(value));
+    APP_LOG_I("wifi", "regulatory %s.%s: '%s' -> '%s'", group, key, cur, value);
+}
+
+static void wifi_adapter_apply_regulatory(void)
+{
+    wifi_adapter_set_nvdm_if_differs("common", "CountryCode", "FR");
+    wifi_adapter_set_nvdm_if_differs("common", "CountryRegion", "1");
+    wifi_adapter_set_nvdm_if_differs("common", "BGChannelTable", "1,13,0|");
+}
+
 static bool s_wifi_init_complete;
 
 static int32_t wifi_adapter_init_complete_handler(wifi_event_t event,
@@ -127,6 +156,7 @@ void wifi_adapter_stack_init(void)
     ext.sta_auto_connect = 0;
 
     wifi_adapter_wipe_sta_caches();
+    wifi_adapter_apply_regulatory();
 
     if (wifi_connection_register_event_handler(WIFI_EVENT_IOT_INIT_COMPLETE,
                                                wifi_adapter_init_complete_handler) < 0) {

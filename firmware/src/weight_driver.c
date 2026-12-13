@@ -165,8 +165,36 @@ static port_err_t weight_query_raw(weight_driver_state_t *state,
     return PORT_ERR_IO;
 }
 
+/*
+ * The CS1270 is calibrated in the factory (its EEPROM) and its weight frames
+ * are already grams; we never send its calibrate command (3A 4C), which would
+ * overwrite that. With no host calibration at all, weigh with the chip grams
+ * minus the nominal bowl. A host 2-point calibration refines it. A
+ * calibration in progress (zero without span) is not used.
+ * spec/30-processes/weighing.md § Calibration
+ */
+static const weigh_cal_model_t s_chip_grams_cal = {
+    .zero_raw = 0,
+    .span_g = WEIGH_BOWL_MASS_G,
+    .span_raw = WEIGH_BOWL_MASS_G,
+    .zero_set = true,
+    .span_set = true,
+};
+
+static const weigh_cal_model_t *weight_effective_cal(const weight_driver_state_t *state)
+{
+    if (weigh_cal_is_complete(&state->cal)) {
+        return &state->cal;
+    }
+    if (!state->cal.zero_set && !state->cal.span_set) {
+        return &s_chip_grams_cal;
+    }
+    return NULL;
+}
+
 port_err_t weight_read_dg(weight_driver_state_t *state, weight_dg_t *dg)
 {
+    const weigh_cal_model_t *model;
     int32_t raw;
     cs1270_status_t st;
     port_err_t err;
@@ -180,7 +208,8 @@ port_err_t weight_read_dg(weight_driver_state_t *state, weight_dg_t *dg)
         return err;
     }
 
-    if (!weigh_cal_is_complete(&state->cal)) {
+    model = weight_effective_cal(state);
+    if (model == NULL) {
         return PORT_ERR_NOT_SUPPORTED;
     }
 
@@ -198,7 +227,7 @@ port_err_t weight_read_dg(weight_driver_state_t *state, weight_dg_t *dg)
         return PORT_ERR_IO;
     }
 
-    return weigh_cal_food_dg(&state->cal, raw, dg);
+    return weigh_cal_food_dg(model, raw, dg);
 }
 
 port_err_t weight_read_raw_grams(weight_driver_state_t *state, int32_t *grams)
@@ -353,6 +382,11 @@ weight_cal_status_t weight_driver_cal_status(const weight_driver_state_t *state)
 
     if (weigh_cal_zero_pending_span(&state->cal)) {
         return WEIGHT_CAL_CAPTURING_SPAN;
+    }
+
+    /* No host calibration: the chip's factory grams are in use. */
+    if (!state->cal.zero_set && !state->cal.span_set) {
+        return WEIGHT_CAL_SUCCESS;
     }
 
     return WEIGHT_CAL_UNCALIBRATED;

@@ -35,7 +35,7 @@ void test_motor_run_forward_sets_ph_before_en_and_auto_stops(void)
                                            BOARD_GPIO_MOTOR_PH_PIN));
     TEST_ASSERT_FALSE(fake_gpio_expander_pin(BOARD_GPIO_MOTOR_EN_PORT,
                                              BOARD_GPIO_MOTOR_EN_PIN));
-    TEST_ASSERT_EQUAL(350u, (unsigned)fake_time_ticks());
+    TEST_ASSERT_EQUAL(MOTOR_PH_SETTLE_MS + 250u, (unsigned)fake_time_ticks());
     TEST_ASSERT_EQUAL(3u, fake_gpio_expander_set_pin_calls());
 }
 
@@ -180,7 +180,7 @@ void test_motor_run_reverse_sets_ph_low_before_en_and_auto_stops(void)
                                             BOARD_GPIO_MOTOR_PH_PIN));
     TEST_ASSERT_FALSE(fake_gpio_expander_pin(BOARD_GPIO_MOTOR_EN_PORT,
                                              BOARD_GPIO_MOTOR_EN_PIN));
-    TEST_ASSERT_EQUAL(350u, (unsigned)fake_time_ticks());
+    TEST_ASSERT_EQUAL(MOTOR_PH_SETTLE_MS + 250u, (unsigned)fake_time_ticks());
     TEST_ASSERT_EQUAL(3u, fake_gpio_expander_set_pin_calls());
 }
 

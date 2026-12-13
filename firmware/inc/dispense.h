@@ -13,7 +13,7 @@
 #define DISPENSE_PORTIONS_MIN         1u
 #define DISPENSE_PORTIONS_MAX         15u
 #define DISPENSE_BASELINE_FRESH_MS    2000u
-#define DISPENSE_SETTLE_MS            3000u
+#define DISPENSE_SETTLE_MS            5000u   /* stock firmware waits 5 s */
 #define DISPENSE_GRAMS_PER_PORTION    10u
 #define DISPENSE_COMP_TOLERANCE_G     5u
 #define DISPENSE_COMP_MAX_BATCHES     3u

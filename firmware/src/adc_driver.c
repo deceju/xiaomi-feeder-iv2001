@@ -72,6 +72,13 @@ static port_err_t adc_motor_en_is_high(const adc_driver_state_t *state,
     return PORT_OK;
 }
 
+static void adc_delay_battery_mux_settle(const adc_driver_state_t *state)
+{
+    if (state->hw.delay_ms != NULL) {
+        state->hw.delay_ms(ADC_BATTERY_MUX_SETTLE_MS);
+    }
+}
+
 static void adc_delay_mux_settle(const adc_driver_state_t *state)
 {
     if (state != NULL && state->hw.delay_ms != NULL) {
@@ -192,7 +199,7 @@ static port_err_t adc_read_battery_pin_mv(adc_driver_state_t *state, uint16_t *m
         return err;
     }
 
-    adc_delay_mux_settle(state);
+    adc_delay_battery_mux_settle(state);
 
     for (i = 0u; i < ADC_BATTERY_SAMPLE_CNT; i++) {
         err = adc_read_one_mv(state, &samples[i]);

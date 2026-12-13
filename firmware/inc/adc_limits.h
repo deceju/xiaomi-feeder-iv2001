@@ -11,6 +11,8 @@
 #define ADC_REF_MV              2500u
 #define ADC_MAX_RAW             4095u
 #define ADC_MUX_SETTLE_MS       1u
+/* Battery path: P1.7 switched to the pack divider; stock waits 20 ms. */
+#define ADC_BATTERY_MUX_SETTLE_MS 20u
 #define ADC_BATTERY_SAMPLE_CNT  10u
 
 #define ADC_CAL_RATIO_MIN_X1000  8000u
