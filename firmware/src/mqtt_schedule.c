@@ -24,6 +24,24 @@ static bool s_state_dirty;
 static char s_next_payload[128];
 static size_t s_next_payload_len;
 static bool s_next_dirty;
+/* What the broker holds (retained): a fingerprint of the last payload it
+ * acknowledged. The schedule recomputes every minute; only a change is sent. */
+static uint32_t s_state_sent_hash;
+static uint32_t s_next_sent_hash;
+static bool s_state_sent_valid;
+static bool s_next_sent_valid;
+
+static uint32_t mqtt_schedule_hash(const void *data, size_t len)
+{
+    const uint8_t *p = data;
+    uint32_t h = 2166136261u;   /* FNV-1a */
+    size_t i;
+
+    for (i = 0u; i < len; i++) {
+        h = (h ^ p[i]) * 16777619u;
+    }
+    return h ^ (uint32_t)len;
+}
 
 static void mqtt_schedule_format_topics(void)
 {
@@ -54,18 +72,20 @@ static void mqtt_schedule_stage_payloads(void)
     written = schedule_format_state_json((char *)s_state_payload, sizeof(s_state_payload));
     if (written > 0) {
         s_state_payload_len = (size_t)written;
-        s_state_dirty = true;
+        s_state_dirty = !s_state_sent_valid ||
+                        mqtt_schedule_hash(s_state_payload, s_state_payload_len) !=
+                            s_state_sent_hash;
     }
 
     written = schedule_format_next_json(s_next_payload, sizeof(s_next_payload));
     if (written > 0) {
         s_next_payload_len = (size_t)written;
-        s_next_dirty = true;
     } else {
         s_next_payload[0] = '\0';
         s_next_payload_len = 0;
-        s_next_dirty = true;
     }
+    s_next_dirty = !s_next_sent_valid ||
+                   mqtt_schedule_hash(s_next_payload, s_next_payload_len) != s_next_sent_hash;
 }
 
 void mqtt_schedule_request_publish(void)
@@ -74,8 +94,11 @@ void mqtt_schedule_request_publish(void)
     mqtt_schedule_stage_payloads();
 }
 
+/* A new session: send both again even if unchanged. */
 void mqtt_schedule_connect_snapshot(void)
 {
+    s_state_sent_valid = false;
+    s_next_sent_valid = false;
     mqtt_schedule_request_publish();
 }
 
@@ -100,6 +123,8 @@ bool mqtt_schedule_drain(const mqtt_port_t *mqtt)
                           true)
                 == PORT_OK) {
             s_state_dirty = false;
+            s_state_sent_hash = mqtt_schedule_hash(s_state_payload, s_state_payload_len);
+            s_state_sent_valid = true;
             published = true;
         }
     }
@@ -112,6 +137,8 @@ bool mqtt_schedule_drain(const mqtt_port_t *mqtt)
                           true)
                 == PORT_OK) {
             s_next_dirty = false;
+            s_next_sent_hash = mqtt_schedule_hash(s_next_payload, s_next_payload_len);
+            s_next_sent_valid = true;
             published = true;
         }
     }
@@ -147,4 +174,6 @@ void mqtt_schedule_test_reset(void)
     s_next_payload[0] = '\0';
     s_next_payload_len = 0;
     s_next_dirty = false;
+    s_state_sent_valid = false;
+    s_next_sent_valid = false;
 }

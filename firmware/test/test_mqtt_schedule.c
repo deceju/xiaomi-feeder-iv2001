@@ -168,3 +168,59 @@ void test_mqtt_schedule_connect_snapshot_stages_publish(void)
     TEST_ASSERT_NOT_NULL(strstr(mqtt_find_schedule_state_payload(fake_mqtt_port_state()),
                                 "\"time\":\"07:30\""));
 }
+
+/* The schedule recomputes every minute; an unchanged state is not sent again
+ * (it used to go out 1440 times a day as QoS 1 retained). */
+void test_mqtt_schedule_unchanged_state_is_not_republished(void)
+{
+    const mqtt_port_t *port = fake_mqtt_port_get();
+    schedule_slot_config_t slot = {
+        .hour = 7,
+        .min = 30,
+        .days = 127,
+        .g = 20,
+        .enabled = true,
+    };
+    unsigned before;
+
+    setup_schedule_mqtt(SCHEDULE_TEST_EPOCH_THU_00_00_UTC);
+    TEST_ASSERT_TRUE(schedule_set_slot(&slot));
+    mqtt_schedule_request_publish();
+    drain_schedule(port);
+    before = fake_mqtt_port_state()->publish_calls;
+
+    mqtt_schedule_request_publish();   /* the minute tick */
+    drain_schedule(port);
+    TEST_ASSERT_EQUAL_UINT(before, fake_mqtt_port_state()->publish_calls);
+
+    slot.g = 25u;                       /* a real change */
+    TEST_ASSERT_TRUE(schedule_set_slot(&slot));
+    mqtt_schedule_request_publish();
+    drain_schedule(port);
+    TEST_ASSERT_TRUE(fake_mqtt_port_state()->publish_calls > before);
+    TEST_ASSERT_NOT_NULL(strstr(mqtt_find_schedule_state_payload(fake_mqtt_port_state()),
+                                "\"g\":25"));
+
+    /* A new session sends it again. */
+    before = fake_mqtt_port_state()->publish_calls;
+    mqtt_schedule_connect_snapshot();
+    drain_schedule(port);
+    TEST_ASSERT_TRUE(fake_mqtt_port_state()->publish_calls > before);
+}
+
+/* A failed publish stays due and goes out on the next drain. */
+void test_mqtt_schedule_failed_publish_is_retried(void)
+{
+    const mqtt_port_t *port = fake_mqtt_port_get();
+    unsigned before;
+
+    setup_schedule_mqtt(SCHEDULE_TEST_EPOCH_THU_00_00_UTC);
+    fake_mqtt_port_set_fail_publish(true);
+    mqtt_schedule_request_publish();
+    (void)mqtt_schedule_drain(port);
+    fake_mqtt_port_set_fail_publish(false);
+    before = fake_mqtt_port_state()->publish_calls;
+    mqtt_schedule_request_publish();   /* same payload: still due */
+    drain_schedule(port);
+    TEST_ASSERT_TRUE(fake_mqtt_port_state()->publish_calls > before);
+}

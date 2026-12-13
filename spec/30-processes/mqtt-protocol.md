@@ -86,6 +86,22 @@ only the unsent tail). On a dead link a publish fails within the command
 timeout instead of blocking the MQTT task until TCP gives up; the publish
 failure count then forces a reconnect.
 
+### Publish failures
+
+A failed publish is logged at most once a minute with what the client saw
+during that publish (wrappers around the SDK socket read/write):
+
+`[mqtt] publish failed topic=<t> len=<n> qos=<q> after <ms> ms: <why> (<k> since last report)`
+
+`<why>` is `write failed rc=<rc>`, `read error rc=<rc>`, or for QoS 1
+`no PUBACK in 4000 ms (reads ok=<a> short=<b> timeouts=<c>)` — a non-zero
+`short` means a packet was cut by a read deadline. The message stays due and
+is sent again on the next drain.
+
+`schedule/state` and `schedule/next` are recomputed every minute but sent
+only when their payload differs from the last one the broker acknowledged,
+and again on every new session.
+
 ### Reboot command
 
 `cmd/reboot` restarts the whole device. Payload is ignored (`{}`).

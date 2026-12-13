@@ -26,6 +26,45 @@
 #define MQTT_RX_BUF_SIZE        512
 
 static Network s_network;
+
+/* Why a publish failed: the network calls the client makes during one
+ * publish, seen through wrappers around the SDK read/write functions.
+ * spec/30-processes/mqtt-protocol.md § Publish failures */
+static int (*s_net_read)(Network *, unsigned char *, int, int);
+static int (*s_net_write)(Network *, unsigned char *, int, int);
+static struct {
+    int write_rc;          /* last failed write (0 = none) */
+    int read_rc;           /* last read error, not a timeout (0 = none) */
+    unsigned reads_ok;     /* reads that returned everything asked */
+    unsigned reads_short;  /* reads that returned only part (packet cut) */
+    unsigned timeouts;     /* reads that returned nothing in time */
+} s_pub_diag;
+
+static int mqtt_adapter_net_read(Network *n, unsigned char *buf, int len, int timeout_ms)
+{
+    int rc = s_net_read(n, buf, len, timeout_ms);
+
+    if (rc > 0 && rc < len) {
+        s_pub_diag.reads_short++;
+    } else if (rc > 0) {
+        s_pub_diag.reads_ok++;
+    } else if (rc == -2) {
+        s_pub_diag.timeouts++;
+    } else {
+        s_pub_diag.read_rc = rc;
+    }
+    return rc;
+}
+
+static int mqtt_adapter_net_write(Network *n, unsigned char *buf, int len, int timeout_ms)
+{
+    int rc = s_net_write(n, buf, len, timeout_ms);
+
+    if (rc < 0) {
+        s_pub_diag.write_rc = rc;
+    }
+    return rc;
+}
 static SemaphoreHandle_t s_mqtt_mutex;
 static Client s_client;
 static unsigned char s_tx_buf[MQTT_TX_BUF_SIZE];
@@ -159,6 +198,10 @@ static port_err_t mqtt_adapter_connect(const mqtt_connect_cfg_t *cfg)
     }
 
     NewNetwork(&s_network);
+    s_net_read = s_network.mqttread;
+    s_net_write = s_network.mqttwrite;
+    s_network.mqttread = mqtt_adapter_net_read;
+    s_network.mqttwrite = mqtt_adapter_net_write;
     snprintf(s_port_str, sizeof(s_port_str), "%u", (unsigned)cfg->port);
 
     rc = ConnectNetwork(&s_network, (char *)cfg->host, s_port_str);
@@ -239,6 +282,7 @@ static port_err_t mqtt_adapter_publish(const char *topic,
                                        bool retain)
 {
     MQTTMessage message;
+    TickType_t start_tick;
     int rc;
 
     if (!s_session_up || topic == NULL) {
@@ -255,6 +299,8 @@ static port_err_t mqtt_adapter_publish(const char *topic,
 
     mqtt_adapter_yield_locked(10);
 
+    memset(&s_pub_diag, 0, sizeof(s_pub_diag));
+    start_tick = xTaskGetTickCount();
     memset(&message, 0, sizeof(message));
     message.qos = qos;
     message.retained = retain ? 1 : 0;
@@ -272,8 +318,25 @@ static port_err_t mqtt_adapter_publish(const char *topic,
         s_fail_count++;
         if (!s_fail_reported ||
             (TickType_t)(now - s_fail_report_tick) >= pdMS_TO_TICKS(60000u)) {
-            APP_LOG_E("mqtt", "publish failed topic=%s (%u since last report)",
-                      topic, s_fail_count);
+            char why[80];
+
+            if (s_pub_diag.write_rc != 0) {
+                (void)snprintf(why, sizeof(why), "write failed rc=%d", s_pub_diag.write_rc);
+            } else if (s_pub_diag.read_rc != 0) {
+                (void)snprintf(why, sizeof(why), "read error rc=%d", s_pub_diag.read_rc);
+            } else if (qos > 0u) {
+                (void)snprintf(why, sizeof(why),
+                               "no PUBACK in %u ms (reads ok=%u short=%u timeouts=%u)",
+                               MQTT_CMD_TIMEOUT_MS, s_pub_diag.reads_ok,
+                               s_pub_diag.reads_short, s_pub_diag.timeouts);
+            } else {
+                (void)snprintf(why, sizeof(why), "rc=%d", rc);
+            }
+            APP_LOG_E("mqtt", "publish failed topic=%s len=%u qos=%u after %lu ms: %s "
+                      "(%u since last report)",
+                      topic, (unsigned)len, (unsigned)qos,
+                      (unsigned long)((now - start_tick) * portTICK_PERIOD_MS), why,
+                      s_fail_count);
             s_fail_report_tick = now;
             s_fail_reported = true;
             s_fail_count = 0u;
