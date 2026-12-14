@@ -195,6 +195,7 @@ APP_FILES      += $(APP_PATH_SRC)/ota_verify.c
 APP_FILES      += $(APP_PATH_SRC)/ota_download.c
 APP_FILES      += $(APP_PATH_SRC)/flash_bank_logic.c
 APP_FILES      += $(APP_PATH_SRC)/ota_client.c
+APP_FILES      += $(APP_PATH_SRC)/fw_version.c
 APP_FILES      += $(APP_PATH_SRC)/ota_preflight.c
 APP_FILES      += $(APP_PATH_SRC)/ota_slot_health.c
 APP_FILES      += $(APP_PATH_SRC)/nvdm_boot.c
@@ -274,6 +275,12 @@ C_FILES        += $(APP_FILES) $(SYS_FILES)
 S_FILES        += $(MINICLI)/GCC/startup_mt7682.s
 
 CFLAGS := -I$(SOURCE_DIR)/$(APP_PATH)/inc $(CFLAGS)
+
+# build-integration.md § Firmware version: tools/gen-fw-version.sh writes
+# inc/fw_version_gen.h; without it the firmware reports "dev".
+ifneq ($(wildcard $(SOURCE_DIR)/$(APP_PATH)/inc/fw_version_gen.h),)
+CFLAGS += -DFW_VERSION_GENERATED
+endif
 
 C_OBJS          = $(C_FILES:%.c=$(BUILD_DIR)/%.o)
 S_OBJS          = $(S_FILES:%.s=$(BUILD_DIR)/%.o)

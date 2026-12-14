@@ -12,6 +12,9 @@ tools/ota/.env
 tools/ota/logs/
 tools/ota/logs/.uart-*.lock
 
+# Generated firmware version header (tools/gen-fw-version.sh)
+firmware/inc/fw_version_gen.h
+
 # Build output
 *.bin
 *.elf

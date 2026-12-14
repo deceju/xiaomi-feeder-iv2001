@@ -15,6 +15,7 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/remote_cli.c \
              ../src/port_err.c \
              ../src/boot_bank.c \
+             ../src/fw_version.c \
              ../src/wifi_cred.c \
              ../src/wifi_session.c \
              ../src/wifi_sdk_profile.c \

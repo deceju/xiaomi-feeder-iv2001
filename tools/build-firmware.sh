@@ -38,6 +38,9 @@ if [ "$web_ui_enable" = "y" ]; then
     "$REPO_ROOT/tools/web/build.sh"
 fi
 
+# Both banks read FW_VERSION from this header (build-integration.md § Firmware version).
+"$SCRIPT_DIR/gen-fw-version.sh"
+
 cd "$SDK_ROOT"
 ./build.sh mt7682_hdk petfeeder bl
 
