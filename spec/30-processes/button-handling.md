@@ -154,7 +154,11 @@ update in progress`).
 - **Only** the reset+dispense combo (`CHILD_LOCK_TOGGLE`) is handled; it
   toggles child lock off.
 - Every other classified gesture on any button (dispense, reset, power — short
-  or long) is ignored: no dispense, provisioning, sleep, or factory reset.
+  or long) is ignored: no dispense, provisioning, sleep, wake, or factory
+  reset. This includes the pin-hole 7 s factory reset and the rear power 3 s
+  sleep: a pet leaning on the rear button must not put the feeder to sleep
+  (meals paused, Wi-Fi off, no alert). To reset or sleep a locked feeder,
+  unlock it first (combo or MQTT).
   Show lock feedback per `display-presentation.md` § Lock indicator; log
   `child_lock blocked` at `info`.
 - MQTT commands: **unaffected** by child lock.

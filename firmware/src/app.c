@@ -687,8 +687,15 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
         return;
     }
 
+    /* button-handling.md § Child lock: only the combo above acts when locked. */
+    if (feed_config_child_lock_is_active()) {
+        display_child_lock_indicator_blocked_feedback(true, ev->at_ms);
+        app_log_info("app", "child_lock blocked");
+        return;
+    }
+
     if (ev->id == BUTTON_ID_RESET && ev->kind == BUTTON_GESTURE_LONG) {
-        app_factory_reset_now();  /* recessed pin-hole: not blocked by child lock */
+        app_factory_reset_now();
         return;
     }
 
@@ -702,12 +709,6 @@ static void app_button_handle_gesture(const button_gesture_event_t *ev)
 
     if (ev->id == BUTTON_ID_POWER && ev->kind == BUTTON_GESTURE_LONG) {
         app_sleep_enter();
-        return;
-    }
-
-    if (feed_config_child_lock_is_active()) {
-        display_child_lock_indicator_blocked_feedback(true, ev->at_ms);
-        app_log_info("app", "child_lock blocked");
         return;
     }
 
@@ -1024,6 +1025,7 @@ void app_test_reset(void)
     problem_test_reset();
     app_health_test_reset();
     (void)display_presentation_set_overlay(NULL);
+    display_child_lock_indicator_cancel();
     s_asleep = false;
     s_wifi_up = true;
     s_dispense_seen = false;

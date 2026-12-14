@@ -1160,6 +1160,43 @@ void test_app_power_long_press_sleeps_and_short_press_wakes(void)
     TEST_ASSERT_TRUE(reboot_request_pending());
 }
 
+/* button-handling.md § Child lock. Regression: sleep and factory reset were
+ * handled before the child-lock check. */
+void test_app_power_long_press_does_not_sleep_when_locked(void)
+{
+    app_test_reset();
+    fake_button_port_reset();
+    fake_config_port_reset();
+    reboot_request_test_reset();
+    feeder_runtime_test_reset();
+    TEST_ASSERT_TRUE(feed_config_child_lock_set(true));
+
+    app_hold_button(true, false, 0u, 3200u);
+    TEST_ASSERT_FALSE(app_is_asleep());
+    TEST_ASSERT_TRUE(display_child_lock_indicator_feedback_active());
+    fake_config_port_reset();
+}
+
+void test_app_reset_hole_long_press_does_nothing_when_locked(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+    char buf[16];
+
+    app_test_reset();
+    fake_button_port_reset();
+    fake_config_port_reset();
+    reboot_request_test_reset();
+    feeder_runtime_test_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->write("wifi", "ssid", "HomeNet"));
+    TEST_ASSERT_TRUE(feed_config_child_lock_set(true));
+
+    app_hold_button(false, true, 0u, 7200u);
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->read("wifi", "ssid", buf, sizeof(buf)));
+    TEST_ASSERT_FALSE(reboot_request_pending());
+    TEST_ASSERT_TRUE(feed_config_child_lock_is_active());
+    fake_config_port_reset();
+}
+
 void test_app_reset_hole_long_press_factory_resets(void)
 {
     const config_port_t *cfg = fake_config_port_get();

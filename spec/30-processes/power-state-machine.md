@@ -75,7 +75,8 @@ scheduled dispense until 2 min after a dispense), low-battery conservation
 (< 15 % on battery: `on` behaves as `scheduled_only`, screen off after ≤ 10 s),
 soft sleep (rear power long press: panel off, Wi-Fi policy off, scheduler paused;
 refused while dispensing; any rear power press wakes by rebooting), pin-hole
-long press (7 s) factory reset. **Not implemented:** hardware low-power sleep of
+long press (7 s) factory reset. With child lock active none of these button
+gestures act ([button-handling.md](button-handling.md) § Child lock). **Not implemented:** hardware low-power sleep of
 the MT7682, pin-hole short press temporary AP, TLS.
 
 ### Normal → Battery
