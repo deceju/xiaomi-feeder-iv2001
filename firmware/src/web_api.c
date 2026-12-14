@@ -12,6 +12,7 @@
 #include "dispense.h"
 #include "feed_config.h"
 #include "feeder_runtime.h"
+#include "fw_version.h"
 #include "mqtt_battery.h"
 #include "mqtt_bowl_weight.h"
 #include "mqtt_config.h"
@@ -204,6 +205,11 @@ static int web_api_format_status(char *buf, size_t len)
     }
 
     if (off <= 0 || (size_t)off >= len) {
+        return -1;
+    }
+
+    off = web_api_append(buf, len, off, ",\"fw\":\"%s\"", fw_version());
+    if (off < 0) {
         return -1;
     }
 

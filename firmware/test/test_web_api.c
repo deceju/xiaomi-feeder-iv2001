@@ -8,6 +8,7 @@
 #include "fake_config_port.h"
 #include "fake_time_port.h"
 #include "feed_config.h"
+#include "fw_version.h"
 #include "mqtt_battery.h"
 #include "mqtt_bowl_weight.h"
 #include "mqtt_hopper.h"
@@ -174,4 +175,24 @@ void test_web_api_handle_get_status_telemetry(void)
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"bowl_error\":false"));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"battery\":\"85\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"mains\":\"ON\""));
+}
+
+void test_web_api_handle_get_status_reports_firmware_version(void)
+{
+    char buf[1024];
+
+    setup_status_synced();
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"fw\":\"" FW_VERSION "\""));
+}
+
+void test_web_api_handle_get_status_reports_firmware_version_unsynced(void)
+{
+    char buf[1024];
+
+    fake_time_port_reset();
+    time_sync_test_reset();
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"time_synced\":false"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"fw\":\"" FW_VERSION "\""));
 }
