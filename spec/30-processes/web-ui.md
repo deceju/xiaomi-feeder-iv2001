@@ -82,6 +82,7 @@ sensor reads from the HTTP handler.
 | `local_time` | `time_synced` true | `YYYY-MM-DD HH:MM:SS` |
 | `hopper` | always | `normal` / `low` / `empty` (`.../hopper`) |
 | `dispense_busy` | always | boolean |
+| `fw` | always | firmware version string ([build-integration.md](../40-architecture/build-integration.md) § Firmware version); no MQTT topic, HA reads it from the discovery `device.sw_version` |
 | `schedule_enabled` | always | boolean |
 | `today_enabled` | always | boolean |
 | `bowl_weight` | when publisher cache known | grams string or `""` unknown (`.../bowl_weight`) |

@@ -81,7 +81,10 @@ publish discovery configs to:
 [mqtt_outbox](#publish-path) — only `mqtt_io` drains the queue.
 
 Each discovery message includes a `device` block with `identifiers`,
-`name`, `manufacturer`, `model` for unified HA device grouping.
+`name`, `manufacturer`, `model` and `sw_version` for unified HA device
+grouping. `sw_version` is the running firmware version
+([build-integration.md](../40-architecture/build-integration.md) § Firmware
+version), so the HA device page shows which build is installed.
 `manufacturer` and `model` identify the **physical hardware** (retail
 product), not the firmware author — see [validation slice](#home-assistant-validation-slice).
 
@@ -145,6 +148,7 @@ The firmware publishes HA entities incrementally before the full table lands.
 | `device.identifiers` | `["petfeeder_<device_id>"]` |
 | `device.manufacturer` | `Xiaomi` |
 | `device.model` | `Smart Pet Food Feeder 2` |
+| `device.sw_version` | firmware version, e.g. `7c03c24` |
 
 **Bowl error** binary sensor (validation slice):
 

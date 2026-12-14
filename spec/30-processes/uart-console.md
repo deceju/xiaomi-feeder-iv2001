@@ -178,6 +178,9 @@ control block (see [partition-layout.md](../40-architecture/partition-layout.md)
 | Success | `unverified: 0` or `unverified: 1` followed by CRLF |
 | Success | `boot_attempts: <0–255>` followed by CRLF |
 
+Every boot also prints the running version and bank without a command:
+`firmware <version>, bank A|B` ([app-logging.md](app-logging.md) § Boot).
+
 ### `bank switch`
 
 Toggles the dual-image active flag to the other bank and reboots immediately.

@@ -45,6 +45,18 @@ download perimeter bar, verify) without UART — see
 [display-presentation.md](../30-processes/display-presentation.md) § OTA
 indicator.
 
+## Firmware version
+
+The owner can always tell which firmware is running. The version is the
+build's `git describe` of this repository (for example `v1.0-12-g7c03c24`,
+or `7c03c24-dirty` for an untagged build from uncommitted sources); a build
+made outside the normal build script reports `dev`. It appears in three
+places:
+
+- Home Assistant's device page (`sw_version`);
+- the web page's status (`fw` on `/api/status`);
+- the UART boot line, together with the active bank.
+
 ## UART recovery
 
 If all else fails (e.g. both firmware slots corrupted), the device can

@@ -75,6 +75,24 @@ Build artifacts: `external/LinkitSDK_OUT/mt7682_hdk/petfeeder/`
 `firmware/flash/flash_download.cfg` supplies IV2001 2 MB addresses for the
 MediaTek Flash Tool (overrides the SDK default 1 MB layout).
 
+### Firmware version
+
+`FW_VERSION` is a string literal that names the build. Code reads it only
+through [`firmware/inc/fw_version.h`](../../firmware/inc/fw_version.h), which
+is also the one place that defines the `"dev"` fallback.
+
+| Item | Rule |
+|------|------|
+| Source | `git describe --tags --always --dirty --abbrev=7` of this repository `[design]`; the `FW_VERSION` environment variable overrides it (release scripts) |
+| Characters | `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`, `+`, `-` only; anything else is dropped, so the string is safe in C, JSON and MQTT payloads without escaping `[design]` |
+| Length | at most `FW_VERSION_MAX_LEN` = 40 characters, longer strings are cut `[design]` |
+| Generated header | `tools/gen-fw-version.sh` writes `firmware/inc/fw_version_gen.h` (gitignored) before each `build-firmware.sh` build, and rewrites it only when the version changes |
+| Rebuilds | the SDK's `-MM` dependency files list the generated header for every object that includes `fw_version.h`, so a version change rebuilds exactly those objects in both banks; nothing is touched by hand |
+| Fallback | `firmware/GCC/Makefile` defines `FW_VERSION_GENERATED` only when the generated header exists; without it (host tests, a bare `./build.sh`) `FW_VERSION` is `"dev"` |
+| Both banks | bank A and bank B images are built from the same generated header and carry the same version |
+
+`fw_version.h` cannot use `__has_include`: the SDK toolchain is GCC 4.8.
+
 ## Firmware directory structure
 
 ```

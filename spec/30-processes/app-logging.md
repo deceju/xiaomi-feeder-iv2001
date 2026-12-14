@@ -104,6 +104,7 @@ On host unit tests (`HOST_TEST`), the default sink is `stdout` (no HAL).
 | Event | Line |
 |-------|------|
 | Reset reason | `reset reason: watchdog` / `reset reason: software` / `reset reason: power` — read from the watchdog HAL before it is re-armed ([power-state-machine.md](power-state-machine.md) § Watchdog) |
+| Firmware | `firmware <version>, bank A` or `firmware <version>, bank B` — logged once at app start, right after the reset reason. `<version>` as in [build-integration.md](../40-architecture/build-integration.md) § Firmware version; the bank is the one `bank show` reports ([uart-console.md](uart-console.md) § `bank show`) |
 
 ## Wi-Fi milestones (tag `wifi`)
 
