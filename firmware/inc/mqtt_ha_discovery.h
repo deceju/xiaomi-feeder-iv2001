@@ -10,6 +10,17 @@
 #define MQTT_HA_MANUFACTURER  "Xiaomi"
 #define MQTT_HA_MODEL         "Smart Pet Food Feeder 2"
 
+/* Room for the device block with a MQTT_DEVICE_ID_MAX_LEN id and a
+ * FW_VERSION_MAX_LEN version (about 240 bytes). */
+#define MQTT_HA_DEVICE_BLOCK_LEN 256u
+
+/* "device":{identifiers, name, manufacturer, model, sw_version}.
+ * Returns the length written, or -1 on bad arguments or a short buffer. */
+int mqtt_ha_format_device_block(char *buf,
+                                size_t len,
+                                const char *device_id,
+                                const char *sw_version);
+
 int mqtt_ha_format_dispense_button_config(char *buf,
                                           size_t len,
                                           const char *device_id);

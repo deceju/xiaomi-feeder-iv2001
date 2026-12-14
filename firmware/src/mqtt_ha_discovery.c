@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app_log.h"
+#include "fw_version.h"
 #include "mqtt_ha_discovery.h"
 #include "mqtt_outbox.h"
 #include "mqtt_topics.h"
@@ -17,13 +18,15 @@ typedef struct {
     int (*format_config)(char *buf, size_t len, const char *device_id);
 } mqtt_ha_entity_t;
 
-static int mqtt_ha_format_device_suffix(char *buf,
-                                        size_t len,
-                                        const char *device_id)
+int mqtt_ha_format_device_block(char *buf,
+                                size_t len,
+                                const char *device_id,
+                                const char *sw_version)
 {
     int written;
 
-    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
+    if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0' ||
+        sw_version == NULL) {
         return -1;
     }
 
@@ -32,16 +35,25 @@ static int mqtt_ha_format_device_suffix(char *buf,
                        "\"device\":{\"identifiers\":[\"petfeeder_%s\"],"
                        "\"name\":\"Pet Feeder %s\","
                        "\"manufacturer\":\"%s\","
-                       "\"model\":\"%s\"}",
+                       "\"model\":\"%s\","
+                       "\"sw_version\":\"%s\"}",
                        device_id,
                        device_id,
                        MQTT_HA_MANUFACTURER,
-                       MQTT_HA_MODEL);
+                       MQTT_HA_MODEL,
+                       sw_version);
     if (written < 0 || (size_t)written >= len) {
         return -1;
     }
 
     return written;
+}
+
+static int mqtt_ha_format_device_suffix(char *buf,
+                                        size_t len,
+                                        const char *device_id)
+{
+    return mqtt_ha_format_device_block(buf, len, device_id, fw_version());
 }
 
 int mqtt_ha_format_dispense_button_config(char *buf,
@@ -50,7 +62,7 @@ int mqtt_ha_format_dispense_button_config(char *buf,
 {
     char cmd_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -100,7 +112,7 @@ int mqtt_ha_format_bowl_error_config(char *buf, size_t len, const char *device_i
 {
     char state_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -153,7 +165,7 @@ int mqtt_ha_format_bowl_weight_config(char *buf, size_t len, const char *device_
     char bowl_weight_topic[96];
     char state_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -218,7 +230,7 @@ int mqtt_ha_format_battery_config(char *buf, size_t len, const char *device_id)
 {
     char battery_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -280,7 +292,7 @@ int mqtt_ha_format_battery_voltage_config(char *buf, size_t len, const char *dev
 {
     char voltage_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -337,7 +349,7 @@ int mqtt_ha_format_mains_config(char *buf, size_t len, const char *device_id)
 {
     char mains_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -389,7 +401,7 @@ int mqtt_ha_format_hopper_level_config(char *buf, size_t len, const char *device
 {
     char hopper_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -442,7 +454,7 @@ int mqtt_ha_format_dispense_completed_config(char *buf,
 {
     char event_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -495,7 +507,7 @@ int mqtt_ha_format_device_timezone_config(char *buf, size_t len, const char *dev
 {
     char timezone_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -549,7 +561,7 @@ int mqtt_ha_format_feeding_schedule_config(char *buf, size_t len, const char *de
     char schedule_topic[96];
     char schedule_cmd_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -622,7 +634,7 @@ int mqtt_ha_format_weight_compensation_config(char *buf, size_t len, const char 
     char feed_mode_topic[96];
     char feed_mode_cmd_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -691,7 +703,7 @@ int mqtt_ha_format_overfill_protection_config(char *buf, size_t len, const char 
     char state_topic[96];
     char cmd_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {
@@ -751,7 +763,7 @@ int mqtt_ha_format_overfill_threshold_g_config(char *buf, size_t len, const char
     char state_topic[96];
     char cmd_topic[96];
     char connection_topic[96];
-    char device_block[192];
+    char device_block[MQTT_HA_DEVICE_BLOCK_LEN];
     int written;
 
     if (buf == NULL || len == 0 || device_id == NULL || device_id[0] == '\0') {

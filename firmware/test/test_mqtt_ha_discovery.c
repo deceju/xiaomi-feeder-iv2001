@@ -6,6 +6,7 @@
 
 #include "fake_mqtt_port.h"
 #include "fake_time.h"
+#include "fw_version.h"
 #include "mqtt_cred.h"
 #include "mqtt_ha_discovery.h"
 #include "mqtt_outbox.h"
@@ -40,6 +41,78 @@ void test_mqtt_ha_format_dispense_button_config_json(void)
     TEST_ASSERT_NULL(strstr(buf, "value_template"));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"manufacturer\":\"" MQTT_HA_MANUFACTURER "\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"model\":\"" MQTT_HA_MODEL "\""));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"sw_version\":\"" FW_VERSION "\""));
+}
+
+static void fill_max_device_id(char *device_id)
+{
+    unsigned i;
+
+    for (i = 0; i < MQTT_DEVICE_ID_MAX_LEN; i++) {
+        device_id[i] = 'a';
+    }
+    device_id[MQTT_DEVICE_ID_MAX_LEN] = '\0';
+}
+
+void test_mqtt_ha_device_block_fits_max_device_id_and_version(void)
+{
+    char block[MQTT_HA_DEVICE_BLOCK_LEN];
+    char device_id[MQTT_DEVICE_ID_MAX_LEN + 1];
+    char version[FW_VERSION_MAX_LEN + 1];
+    int written;
+
+    fill_max_device_id(device_id);
+    memset(version, '9', FW_VERSION_MAX_LEN);
+    version[FW_VERSION_MAX_LEN] = '\0';
+
+    written = mqtt_ha_format_device_block(block, sizeof(block), device_id, version);
+    TEST_ASSERT_GREATER_THAN(0, written);
+    TEST_ASSERT_LESS_THAN((int)sizeof(block), written);
+    TEST_ASSERT_NOT_NULL(strstr(block, version));
+    TEST_ASSERT_EQUAL('}', block[written - 1]);
+}
+
+void test_mqtt_ha_device_block_rejects_short_buffer(void)
+{
+    char block[64];
+
+    TEST_ASSERT_EQUAL(-1, mqtt_ha_format_device_block(block, sizeof(block), TEST_DEVICE_ID,
+                                                      "dev"));
+}
+
+typedef int (*ha_format_fn)(char *, size_t, const char *);
+
+void test_mqtt_ha_every_entity_fits_outbox_with_max_device_id_and_version(void)
+{
+    static const ha_format_fn formats[] = {
+        mqtt_ha_format_dispense_button_config,
+        mqtt_ha_format_bowl_error_config,
+        mqtt_ha_format_bowl_weight_config,
+        mqtt_ha_format_battery_config,
+        mqtt_ha_format_battery_voltage_config,
+        mqtt_ha_format_mains_config,
+        mqtt_ha_format_hopper_level_config,
+        mqtt_ha_format_device_timezone_config,
+        mqtt_ha_format_feeding_schedule_config,
+        mqtt_ha_format_dispense_completed_config,
+        mqtt_ha_format_weight_compensation_config,
+        mqtt_ha_format_overfill_protection_config,
+        mqtt_ha_format_overfill_threshold_g_config,
+    };
+    /* The host build reports "dev"; a release string can be this much longer. */
+    const int version_headroom = (int)(FW_VERSION_MAX_LEN - (sizeof(FW_VERSION) - 1u));
+    char buf[MQTT_OUTBOX_MAX_PAYLOAD];
+    char device_id[MQTT_DEVICE_ID_MAX_LEN + 1];
+    unsigned i;
+
+    fill_max_device_id(device_id);
+    for (i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+        int written = formats[i](buf, sizeof(buf), device_id);
+
+        TEST_ASSERT_GREATER_THAN_MESSAGE(0, written, "entity config did not format");
+        TEST_ASSERT_NOT_NULL(strstr(buf, "\"sw_version\":\"" FW_VERSION "\""));
+        TEST_ASSERT_LESS_THAN((int)MQTT_OUTBOX_MAX_PAYLOAD, written + version_headroom);
+    }
 }
 
 void test_mqtt_ha_format_bowl_error_config_json(void)
