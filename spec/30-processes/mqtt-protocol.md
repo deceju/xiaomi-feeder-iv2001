@@ -962,6 +962,7 @@ not published directly from the OTA handler.
 | `error` value | When |
 |---------------|------|
 | `invalid_url` | Malformed or oversized `cmd/ota` payload, bad URL scheme, invalid `sha512` hex, or `start` rejected |
+| `busy_dispense` | A dispense was in progress when `cmd/ota` arrived; nothing was started ([ota-flow.md](ota-flow.md) § Pre-flight checks) |
 | `already_in_progress` | OTA already running (`PORT_ERR_BUSY`) |
 | `download_failed` | HTTP download or flash write failure |
 | `verify_failed` | Bank hash differs from the manifest `sha512`, bank unreadable, or the written image has no vector table for the target bank (image linked for the other bank) |

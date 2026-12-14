@@ -17,15 +17,24 @@ Device validates URL (non-empty, http:// or https:// scheme).
 
 ## Pre-flight checks
 
-Firmware enforces URL validation and duplicate-OTA rejection. Dispense
-gating is specified below but not enforced until the dispense supervisor
-exists (`dispense-cycle.md`).
+Firmware runs these checks in this order on the `app` task, before it
+publishes `downloading`. A rejected command changes nothing: no download
+starts and the running bank is untouched.
 
-| Check | Action on failure | Enforced |
-|-------|-------------------|----------|
-| Dispense in progress? | Reject OTA, publish error: `"busy_dispense"` | No — requires `dispense-cycle.md` |
-| URL scheme valid? | Reject, publish error: `"invalid_url"` | Yes |
-| Already updating? | Reject, publish error: `"already_in_progress"` | Yes |
+| Check | Action on failure |
+|-------|-------------------|
+| Dispense in progress? | Reject OTA, publish error: `"busy_dispense"` |
+| URL scheme valid? | Reject, publish error: `"invalid_url"` |
+| Already updating? | Reject, publish error: `"already_in_progress"` |
+
+"Dispense in progress" is the dispense supervisor's runtime flag
+(`feeder_runtime_dispense_active()`, [dispense-cycle.md](dispense-cycle.md)):
+true from the moment a job is accepted until it ends, including the settle
+and weighing that follow the motor. It is read on the same task that sets
+it, so there is no window between the check and the start. Refusing is
+`[design]`: an update reboots the feeder, and a reboot mid-dispense loses the
+job's result and can leave a portion half-delivered. The user retries after
+the meal.
 
 ## Download
 
