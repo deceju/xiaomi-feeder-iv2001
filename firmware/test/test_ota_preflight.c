@@ -11,6 +11,7 @@
 #include "fake_time.h"
 #include "fake_wifi_port.h"
 #include "feeder_runtime.h"
+#include "eaten_today.h"
 #include "mqtt_client.h"
 #include "mqtt_client_test.h"
 #include "mqtt_cred.h"
@@ -56,6 +57,33 @@ void test_preflight_marks_ota_window_for_app_polls(void)
 
     ota_preflight_resume_idle_tasks();
     TEST_ASSERT_FALSE(feeder_runtime_ota_active());
+}
+
+/* eaten-today.md § Persistence: stored before the OTA download. */
+void test_preflight_stores_the_eaten_total(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+    char buf[16];
+
+    fake_time_reset();
+    fake_mqtt_port_reset();
+    seed_broker_config();
+    mqtt_client_test_bootstrap();
+    setup_wifi_up();
+    feeder_runtime_test_reset();
+    eaten_today_init(20261105u);
+    for (unsigned i = 0u; i < 8u; i++) {
+        eaten_today_on_idle_sample(500, true, 20261105u);
+    }
+    for (unsigned i = 0u; i < 8u; i++) {
+        eaten_today_on_idle_sample(400, true, 20261105u);
+    }
+
+    TEST_ASSERT_EQUAL(PORT_OK, ota_preflight_suspend_idle_tasks());
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->read(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_DG, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("100", buf);
+    ota_preflight_resume_idle_tasks();
+    eaten_today_test_reset();
 }
 
 void test_preflight_suspend_mqtt_blocks_connect(void)

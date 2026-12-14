@@ -184,6 +184,7 @@ static void app_sleep_enter(void)
         return;
     }
     s_asleep = true;
+    eaten_today_flush();   /* eaten-today.md § Persistence */
     (void)display_presentation_set_blanked(true);
     app_log_info("app", "sleep");
 }
@@ -907,6 +908,7 @@ void app_dispatch(const app_event_t *ev)
             }
             (void)ota_slot_health_poll_ms();
             time_sync_poll(now_ms);
+            eaten_today_poll(now_ms);
             app_weight_boot_advance();
             if (!feeder_runtime_ota_active()) {
                 battery_monitor_poll(now_ms);

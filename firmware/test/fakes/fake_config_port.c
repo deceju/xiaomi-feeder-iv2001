@@ -32,8 +32,11 @@ static fake_entry_t *find_entry(const char *group, const char *key)
     return NULL;
 }
 
+static bool s_write_fail;
+
 void fake_config_port_reset(void)
 {
+    s_write_fail = false;
     s_entry_count = 0;
 }
 
@@ -69,8 +72,16 @@ unsigned fake_config_port_write_count(void)
     return s_write_count;
 }
 
+void fake_config_port_set_write_fail(bool fail)
+{
+    s_write_fail = fail;
+}
+
 static port_err_t fake_write(const char *group, const char *key, const char *value)
 {
+    if (s_write_fail) {
+        return PORT_ERR_IO;
+    }
     fake_entry_t *entry;
 
     s_write_count++;

@@ -2,6 +2,7 @@
  * Deferred device reboot — spec/30-processes/mqtt-protocol.md § Reboot command
  */
 
+#include "eaten_today.h"
 #include "reboot_request.h"
 
 #include "app_log.h"
@@ -41,6 +42,7 @@ void reboot_request_poll(uint32_t now_ms)
     if ((int32_t)(now_ms - s_deadline_ms) >= 0) {
         s_pending = false;
         s_deadline_set = false;
+        eaten_today_flush();   /* eaten-today.md § Persistence */
         system_port_reboot();
     }
 }

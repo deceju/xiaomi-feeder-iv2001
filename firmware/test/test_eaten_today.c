@@ -119,6 +119,7 @@ void test_eaten_today_persists_and_restores_same_day(void)
     setup();
     feed(500, 8u, DAY1);
     feed(400, 8u, DAY1);
+    eaten_today_flush();   /* reboot */
     eaten_today_test_reset();
     eaten_today_init(DAY1);
     TEST_ASSERT_EQUAL_INT32(100, eaten_today_total_dg());
@@ -129,6 +130,7 @@ void test_eaten_today_restore_drops_stale_day(void)
     setup();
     feed(500, 8u, DAY1);
     feed(400, 8u, DAY1);
+    eaten_today_flush();   /* reboot */
     eaten_today_test_reset();
     eaten_today_init(DAY2);
     TEST_ASSERT_EQUAL_INT32(0, eaten_today_total_dg());
@@ -139,6 +141,7 @@ void test_eaten_today_restore_with_unknown_clock_keeps_total(void)
     setup();
     feed(500, 8u, DAY1);
     feed(400, 8u, DAY1);
+    eaten_today_flush();   /* reboot */
     eaten_today_test_reset();
     eaten_today_init(0u);
     TEST_ASSERT_EQUAL_INT32(100, eaten_today_total_dg());
@@ -149,6 +152,7 @@ void test_eaten_today_clock_arrives_after_restore_same_day_keeps_total(void)
     setup();
     feed(500, 8u, DAY1);
     feed(400, 8u, DAY1);
+    eaten_today_flush();   /* reboot */
     eaten_today_test_reset();
     eaten_today_init(0u);
     feed(400, 2u, DAY1);
@@ -223,4 +227,90 @@ void test_eaten_today_reference_waits_for_settled_level(void)
     feed(900, 8u, DAY1);
     feed(850, 8u, DAY1);
     TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
+
+/* eaten-today.md § Persistence. Regression: every counted step wrote three
+ * NVDM keys, without any rate limit. */
+void test_eaten_today_counted_steps_are_stored_at_most_every_15_min(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+    char buf[16];
+    unsigned writes;
+
+    setup();
+    eaten_today_poll(1000u);            /* boot: starts the 15 min window */
+    writes = fake_config_port_write_count();
+    feed(500, 8u, DAY1);
+    feed(450, 8u, DAY1);
+    feed(400, 8u, DAY1);
+    feed(350, 8u, DAY1);
+    eaten_today_poll(60000u);
+    TEST_ASSERT_EQUAL_INT32(150, eaten_today_total_dg());
+    TEST_ASSERT_EQUAL_UINT(writes, fake_config_port_write_count());
+
+    eaten_today_poll(1000u + EATEN_TODAY_PERSIST_MS);
+    TEST_ASSERT_EQUAL_UINT(writes + 2u, fake_config_port_write_count());   /* day + dg */
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->read(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_DG, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("150", buf);
+
+    /* Nothing changed: nothing written. */
+    eaten_today_poll(1000u + 3u * EATEN_TODAY_PERSIST_MS);
+    TEST_ASSERT_EQUAL_UINT(writes + 2u, fake_config_port_write_count());
+}
+
+void test_eaten_today_flush_writes_only_when_dirty(void)
+{
+    unsigned writes;
+
+    setup();
+    writes = fake_config_port_write_count();
+    eaten_today_flush();
+    TEST_ASSERT_EQUAL_UINT(writes, fake_config_port_write_count());
+    feed(500, 8u, DAY1);
+    feed(400, 8u, DAY1);
+    eaten_today_flush();
+    TEST_ASSERT_EQUAL_UINT(writes + 2u, fake_config_port_write_count());
+}
+
+void test_eaten_today_failed_store_is_retried(void)
+{
+    const config_port_t *cfg = fake_config_port_get();
+    char buf[16];
+
+    setup();
+    eaten_today_poll(0u);
+    feed(500, 8u, DAY1);
+    feed(400, 8u, DAY1);
+    fake_config_port_set_write_fail(true);
+    eaten_today_poll(EATEN_TODAY_PERSIST_MS);
+    fake_config_port_set_write_fail(false);
+    eaten_today_poll(EATEN_TODAY_PERSIST_MS + 1000u);   /* window not over yet */
+    TEST_ASSERT_NOT_EQUAL(PORT_OK, cfg->read(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_DG, buf, sizeof(buf)));
+    eaten_today_poll(2u * EATEN_TODAY_PERSIST_MS);
+    TEST_ASSERT_EQUAL(PORT_OK, cfg->read(CONFIG_GROUP_EATEN, CONFIG_KEY_EATEN_DG, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_STRING("100", buf);
+}
+
+void test_eaten_today_forget_after_factory_erase_writes_nothing(void)
+{
+    unsigned writes;
+
+    setup();
+    feed(500, 8u, DAY1);
+    feed(400, 8u, DAY1);
+    eaten_today_forget();
+    writes = fake_config_port_write_count();
+    eaten_today_flush();
+    eaten_today_poll(10u * EATEN_TODAY_PERSIST_MS);
+    TEST_ASSERT_EQUAL_UINT(writes, fake_config_port_write_count());
+}
+
+void test_eaten_today_version_is_written_at_boot_only(void)
+{
+    unsigned writes;
+
+    setup();                       /* first boot: ver + day + dg */
+    writes = fake_config_port_write_count();
+    eaten_today_reset();
+    TEST_ASSERT_EQUAL_UINT(writes + 2u, fake_config_port_write_count());
 }

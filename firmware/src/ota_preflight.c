@@ -2,6 +2,7 @@
  * OTA pre-download memory reclaim — spec/30-processes/ota-flow.md
  */
 
+#include "eaten_today.h"
 #include "ota_preflight.h"
 
 #include "FreeRTOS.h"
@@ -27,6 +28,7 @@ port_err_t ota_preflight_suspend_idle_tasks(void)
      * worker. Order: bench CLI, UART CLI, Wi-Fi connect worker, then MQTT.
      */
     feeder_runtime_set_ota_active(true);
+    eaten_today_flush();   /* eaten-today.md § Persistence */
 
     remote_cli_suspend_for_ota();
 #if WEB_UI_ENABLE

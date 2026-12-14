@@ -41,7 +41,8 @@ MT7682 NVDM (Non-Volatile Data Management) — SDK-provided key-value flash stor
 | system | ota_base | string | absent | Firmware folder URL |
 | display | brightness | uint8 | 4 | TM1637 brightness (0 = panel off, 1–4 maps to `0x88`–`0x8B`); legacy `display/mode=off` reads as brightness 0 |
 | eaten | day | uint32 | 0 | Local date `YYYYMMDD` the eaten total belongs to |
-| eaten | dg | uint32 | 0 | Eaten-today total in tenth-grams |
+| eaten | dg | uint32 | 0 | Eaten-today total in tenth-grams; refreshed at most every 15 min plus midnight, reset, reboot, OTA, sleep ([eaten-today.md](eaten-today.md) § Persistence) |
+| eaten | ver | uint8 | absent | Eaten-total format version, written at boot only |
 | schedule | enabled | bool | true | Global schedule master switch |
 | schedule | slots | blob (IF1S v1) | empty | Packed slot config (up to 32 slots) — see [scheduler-engine.md](scheduler-engine.md) § NVDM persistence |
 | schedule | runtime | blob (IF1R v1) | — | **Future** — today runtime snapshot; separate key from config |

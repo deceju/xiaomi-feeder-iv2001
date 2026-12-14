@@ -2,6 +2,7 @@
  * Factory-reset NVDM erase — spec/30-processes/config-store.md (Factory reset)
  */
 
+#include "eaten_today.h"
 #include "provision_reset.h"
 
 bool provision_erase_app_groups(const config_port_t *cfg)
@@ -21,6 +22,7 @@ bool provision_erase_app_groups(const config_port_t *cfg)
             return false;
         }
     }
+    eaten_today_forget();   /* the reboot flush must not write it back */
 
     return true;
 }

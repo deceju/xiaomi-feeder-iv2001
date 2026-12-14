@@ -15,6 +15,9 @@
 #define EATEN_TODAY_SETTLE_BAND_DG  10   /* [tune] max-min inside the window */
 #define EATEN_TODAY_MIN_EATEN_DG    30   /* [tune] counted once 3 g below the reference */
 
+/* NVDM copy refreshed at most this often (eaten-today.md § Persistence). */
+#define EATEN_TODAY_PERSIST_MS      (15u * 60u * 1000u)   /* [tune] */
+
 /* Restore from NVDM. day_key = local YYYYMMDD, 0 when the clock is unknown. */
 void eaten_today_init(uint32_t day_key);
 void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t day_key);
@@ -25,6 +28,12 @@ void eaten_today_reset(void);
 /* Dispense completed or bowl removed: next settled sample rebases. */
 void eaten_today_invalidate(void);
 weight_dg_t eaten_today_total_dg(void);
+/* 1 s housekeeping: store a changed total once the 15 min window is over. */
+void eaten_today_poll(uint32_t now_ms);
+/* Before reboot, OTA, sleep: store a changed total now. */
+void eaten_today_flush(void);
+/* The eaten group was erased (factory reset): write nothing until reboot. */
+void eaten_today_forget(void);
 /* Local YYYYMMDD or 0 when the clock is unknown. */
 uint32_t eaten_today_day_key_now(void);
 
