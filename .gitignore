@@ -13,6 +13,7 @@ tools/ota/logs/
 tools/ota/logs/.uart-*.lock
 
 # Build output
+firmware/flash/manifest.json
 *.bin
 *.elf
 *.hex

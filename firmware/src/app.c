@@ -938,6 +938,10 @@ void app_dispatch(const app_event_t *ev)
         motor_cli_on_timed_run_done();
         break;
 
+    case EVT_OTA_INSTALL:
+        ota_client_request_install();
+        break;
+
     default:
         break;
     }

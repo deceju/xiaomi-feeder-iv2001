@@ -64,5 +64,6 @@
 ## Process
 
 - The owner tests in real life and reports; logs pasted back should be short.
-- Firmware binaries are copied by the owner to Home Assistant `www/feeder`
-  and installed with "Install firmware update".
+- Firmware binaries and `manifest.json` (SHA-512 of both banks) are copied by
+  the owner to Home Assistant `www/feeder` and installed with "Install
+  firmware update"; without a matching manifest nothing installs.

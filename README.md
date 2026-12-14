@@ -40,7 +40,7 @@ live in [`spec/20-stories/`](spec/20-stories/), detailed behavior in
 
 - [x] Wi-Fi STA (stored credentials, connect lifecycle)
 - [x] MQTT broker session (LWT on `connection`, device condition on `state`, reconnect backoff)
-- [x] MQTT OTA command (`cmd/ota`; refused during a dispense; one-command helper [`tools/ota/push.py`](tools/ota/push.py); or one-button install from a stored firmware folder URL, HA button *Install firmware update*)
+- [x] MQTT OTA command (`cmd/ota`; refused during a dispense; one-command helper [`tools/ota/push.py`](tools/ota/push.py); or one-button install from a stored firmware folder URL holding `petfeeder_a.bin`, `petfeeder_b.bin` and `manifest.json`, HA button *Install firmware update*; nothing installs without a SHA-512)
 - [x] MQTT `cmd/reboot`
 - [ ] TLS
 - [x] Home Assistant / MQTT integration [partial] — auto-discovery with Diagnostics

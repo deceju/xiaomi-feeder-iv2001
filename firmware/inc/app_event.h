@@ -30,6 +30,7 @@ typedef enum {
     EVT_MOTOR_FAULT,
     EVT_PARK_DONE,
     EVT_TIMED_RUN_DONE,
+    EVT_OTA_INSTALL,        /* web page "Install firmware update" (web-ui.md) */
 } app_event_type_t;
 
 typedef enum {

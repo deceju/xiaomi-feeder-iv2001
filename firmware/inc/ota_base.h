@@ -11,11 +11,14 @@
 #include "port_err.h"
 
 #define OTA_BASE_MAX_LEN  120u
+#define OTA_MANIFEST_NAME "manifest.json"
 
 /* Stored base URL (no trailing slash). false when unset. */
 bool ota_base_get(char *buf, size_t len);
 /* "<base>/petfeeder_<letter>.bin" for the bank to be written ('a' or 'b'). */
 bool ota_base_build_url(char bank_letter, char *buf, size_t len);
+/* "<base>/manifest.json": the SHA-512 of each bank image. */
+bool ota_base_build_manifest_url(char *buf, size_t len);
 
 void ota_base_set_device_id(const char *device_id);
 void ota_base_connect_snapshot(void);

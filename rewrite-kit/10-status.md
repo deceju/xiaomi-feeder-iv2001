@@ -39,6 +39,8 @@ These remain good next steps once the owner can run the acceptance script
 
 ## Owner test of this branch
 
-Install bank images built from `rewrite` the usual way (HA `www/feeder`,
-OTA). Watch the first meals. Rollback: the previous images in
-`~/homelab/Croquettes/firmware-diag/versions/`.
+Install bank images built from `rewrite` the usual way: `petfeeder_a.bin`,
+`petfeeder_b.bin` and `manifest.json` in HA `www/feeder`, then OTA. Watch the
+first meals. Rollback: the previous images in
+`~/homelab/Croquettes/Firmware feeder/Anciennes versions/` (v09 and older have
+no manifest: install them with `tools/ota/push.py`, which sends the hash).

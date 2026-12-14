@@ -81,10 +81,23 @@ cp -f "$A_BIN" "$FLASH_DIR/petfeeder_a.bin"
 cp -f "$B_BIN" "$FLASH_DIR/petfeeder_b.bin"
 ln -sf petfeeder_a.bin "$FLASH_DIR/petfeeder.bin"
 
+# One-button install reads the SHA-512 of the bank it writes from this file
+# (spec/30-processes/ota-flow.md § One-button install). Copy it with the bins.
+SHA_A="$(sha512sum "$FLASH_DIR/petfeeder_a.bin" | awk '{print $1}')"
+SHA_B="$(sha512sum "$FLASH_DIR/petfeeder_b.bin" | awk '{print $1}')"
+cat >"$FLASH_DIR/manifest.json" <<MANIFEST
+{
+  "version": "${FW_VERSION}",
+  "sha512_a": "${SHA_A}",
+  "sha512_b": "${SHA_B}"
+}
+MANIFEST
+
 echo ""
 echo "Build output: $OUTPUT"
 echo "  ${FLASH_DIR}/petfeeder_a.bin  (Bank A, 0x08012000)"
 echo "  ${FLASH_DIR}/petfeeder_b.bin  (Bank B, 0x08100000)"
+echo "  ${FLASH_DIR}/manifest.json    (SHA-512 of both banks, for the install button)"
 echo "  ${FLASH_DIR}/mt7682_bootloader.bin"
 echo "  ${FLASH_DIR}/mt768x_default_PerRate_TxPwr.bin"
 echo ""

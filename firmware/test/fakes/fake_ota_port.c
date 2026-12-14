@@ -59,6 +59,26 @@ static port_err_t fake_ota_start(const char *url,
     return s_state.start_result;
 }
 
+static port_err_t fake_ota_start_with_manifest(const char *url,
+                                               const char *manifest_url,
+                                               char bank_letter)
+{
+    s_state.start_calls++;
+    s_state.manifest_starts++;
+    strncpy(s_state.last_url, url != NULL ? url : "", sizeof(s_state.last_url) - 1);
+    s_state.last_url[sizeof(s_state.last_url) - 1] = '\0';
+    strncpy(s_state.last_manifest_url, manifest_url != NULL ? manifest_url : "",
+            sizeof(s_state.last_manifest_url) - 1);
+    s_state.last_manifest_url[sizeof(s_state.last_manifest_url) - 1] = '\0';
+    s_state.last_bank_letter = bank_letter;
+    memset(s_state.last_sha512, 0, sizeof(s_state.last_sha512));
+    s_state.last_has_sha512 = false;
+    if (s_state.start_result == PORT_OK) {
+        s_state.status = OTA_STATUS_DOWNLOADING;
+    }
+    return s_state.start_result;
+}
+
 static ota_status_t fake_ota_get_status(void)
 {
     return s_state.status;
@@ -79,6 +99,7 @@ static void fake_ota_set_progress_cb(ota_progress_cb_t cb, void *ctx)
 
 static const ota_port_t s_fake_ota_port = {
     .start = fake_ota_start,
+    .start_with_manifest = fake_ota_start_with_manifest,
     .get_status = fake_ota_get_status,
     .abort = fake_ota_abort,
     .set_progress_cb = fake_ota_set_progress_cb,

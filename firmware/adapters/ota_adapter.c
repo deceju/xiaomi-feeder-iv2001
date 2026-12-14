@@ -23,6 +23,7 @@
 #include "ota_image.h"
 #include "ota_port.h"
 #include "ota_preflight.h"
+#include "ota_url.h"
 #include "ota_verify.h"
 #include "wifi_api.h"
 
@@ -30,9 +31,12 @@
 #define OTA_DL_TASK_PRIO    (TASK_PRIORITY_ABOVE_NORMAL)  /* above app, below lwIP/net */
 #define OTA_HDR_BUF         512
 #define OTA_SETTLE_MS       500   /* ota-flow.md § Internal progress phases */
+#define OTA_MANIFEST_MAX    1024  /* ota-flow.md § One-button install */
 
 typedef struct {
     char url[OTA_URL_MAX_LEN + 1];
+    char manifest_url[OTA_URL_MAX_LEN + 1];   /* "" = hash given with the command */
+    char bank_letter;
     uint8_t expected_sha512[FLASH_BANK_SHA512_LEN];
     bool has_expected_sha512;
 } ota_job_t;
@@ -407,6 +411,68 @@ static port_err_t ota_adapter_http_download(const char *url,
     return PORT_OK;
 }
 
+/*
+ * One small GET for <base>/manifest.json; the body must fit OTA_MANIFEST_MAX.
+ * Runs before anything is erased, so a missing manifest leaves both banks as
+ * they were (ota-flow.md § One-button install).
+ */
+static port_err_t __attribute__((noinline)) ota_adapter_fetch_manifest(ota_job_t *job)
+{
+    httpclient_t client = {0};
+    httpclient_data_t client_data = {0};
+    char body[OTA_MANIFEST_MAX + 1];
+    char hdr[OTA_HDR_BUF];
+    char version[48];
+    int32_t ret;
+    int code;
+    port_err_t err;
+
+    memset(body, 0, sizeof(body));
+    client_data.response_buf = body;
+    client_data.response_buf_len = sizeof(body);
+    client_data.header_buf = hdr;
+    client_data.header_buf_len = sizeof(hdr);
+
+    ret = httpclient_connect(&client, job->manifest_url);
+    if (ret != HTTPCLIENT_OK) {
+        app_log_error("ota", "manifest connect fail url=%s", job->manifest_url);
+        httpclient_close(&client);
+        return PORT_ERR_IO;
+    }
+    {
+        struct timeval tv = { .tv_sec = 10, .tv_usec = 0 };
+
+        (void)setsockopt(client.socket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    }
+    ret = httpclient_send_request(&client, job->manifest_url, HTTPCLIENT_GET, &client_data);
+    if (ret == HTTPCLIENT_OK) {
+        ret = httpclient_recv_response(&client, &client_data);
+    }
+    code = httpclient_get_response_code(&client);
+    httpclient_close(&client);
+
+    if (ret == HTTPCLIENT_RETRIEVE_MORE_DATA) {
+        app_log_error("ota", "manifest larger than %u bytes", (unsigned)OTA_MANIFEST_MAX);
+        return PORT_ERR_INVALID_ARG;
+    }
+    if (ret != HTTPCLIENT_OK || code != 200) {
+        app_log_error("ota", "manifest fetch failed ret=%ld http=%d url=%s",
+                      (long)ret, code, job->manifest_url);
+        return PORT_ERR_IO;
+    }
+
+    err = ota_manifest_parse(body, strlen(body), job->bank_letter,
+                             job->expected_sha512, version, sizeof(version));
+    if (err != PORT_OK) {
+        app_log_error("ota", "manifest has no valid sha512_%c", job->bank_letter);
+        return PORT_ERR_INVALID_ARG;
+    }
+    job->has_expected_sha512 = true;
+    app_log_info("ota", "manifest ok version=%s bank=%c",
+                 version[0] != '\0' ? version : "?", job->bank_letter);
+    return PORT_OK;
+}
+
 static void ota_adapter_task_fail(const char *error)
 {
     ota_preflight_resume_idle_tasks();
@@ -429,12 +495,24 @@ static void ota_adapter_task(void *param)
     vPortFree(param);
 
     s_abort_requested = false;
-    app_log_info("ota", "task start url=%s sha512=%s", job.url, job.has_expected_sha512 ? "yes" : "no");
+    app_log_info("ota", "task start url=%s sha512=%s", job.url,
+                 job.has_expected_sha512 ? "given" : (job.manifest_url[0] != '\0' ? "manifest" : "none"));
     ota_adapter_report(OTA_STATUS_PREPARING, 0, "");
 
     vTaskDelay(pdMS_TO_TICKS(OTA_SETTLE_MS));
     app_log_info("ota", "mqtt down, http start");
     ota_adapter_report(OTA_STATUS_CONNECTING, 0, "");
+
+    if (job.manifest_url[0] != '\0' && ota_adapter_fetch_manifest(&job) != PORT_OK) {
+        ota_adapter_task_fail("manifest_failed");
+        return;
+    }
+    if (!job.has_expected_sha512) {
+        /* ota-flow.md § Verification: nothing is installed without a hash. */
+        app_log_error("ota", "no sha512, refusing");
+        ota_adapter_task_fail("sha512_missing");
+        return;
+    }
 
     err = ota_adapter_http_download(job.url, &downloaded);
     if (err != PORT_OK) {
@@ -456,9 +534,7 @@ static void ota_adapter_task(void *param)
         }
     }
 
-    err = ota_verify_bank(flash, downloaded,
-                          job.has_expected_sha512 ? job.expected_sha512 : NULL,
-                          s_image_hash);
+    err = ota_verify_bank(flash, downloaded, job.expected_sha512, s_image_hash);
     if (err == PORT_ERR_INVALID_ARG) {
         app_log_error("ota", "sha512 mismatch");
         ota_adapter_task_fail("verify_failed");
@@ -482,31 +558,12 @@ static void ota_adapter_task(void *param)
     ota_adapter_reboot();
 }
 
-static port_err_t ota_adapter_start(const char *url,
-                                    const uint8_t *expected_sha512,
-                                    bool has_expected_sha512)
+static port_err_t ota_adapter_launch(ota_job_t *job)
 {
-    ota_job_t *job;
-
-    if (url == NULL || url[0] == '\0') {
-        return PORT_ERR_INVALID_ARG;
-    }
-
     if (s_ota_task != NULL || s_status != OTA_STATUS_IDLE) {
         app_log_error("ota", "start busy status=%d", (int)s_status);
+        vPortFree(job);
         return PORT_ERR_BUSY;
-    }
-
-    job = pvPortMalloc(sizeof(*job));
-    if (job == NULL) {
-        return PORT_ERR_IO;
-    }
-
-    strncpy(job->url, url, sizeof(job->url) - 1);
-    job->url[sizeof(job->url) - 1] = '\0';
-    job->has_expected_sha512 = has_expected_sha512;
-    if (has_expected_sha512 && expected_sha512 != NULL) {
-        memcpy(job->expected_sha512, expected_sha512, FLASH_BANK_SHA512_LEN);
     }
 
     ota_preflight_suspend_idle_tasks();
@@ -528,8 +585,61 @@ static port_err_t ota_adapter_start(const char *url,
         return PORT_ERR_IO;
     }
 
-    app_log_info("ota", "task created url=%s", url);
+    app_log_info("ota", "task created url=%s", job->url);
     return PORT_OK;
+}
+
+static ota_job_t *ota_adapter_new_job(const char *url)
+{
+    ota_job_t *job;
+
+    if (url == NULL || url[0] == '\0') {
+        return NULL;
+    }
+    job = pvPortMalloc(sizeof(*job));
+    if (job == NULL) {
+        return NULL;
+    }
+    memset(job, 0, sizeof(*job));
+    strncpy(job->url, url, sizeof(job->url) - 1);
+    return job;
+}
+
+static port_err_t ota_adapter_start(const char *url,
+                                    const uint8_t *expected_sha512,
+                                    bool has_expected_sha512)
+{
+    ota_job_t *job;
+
+    if (url == NULL || url[0] == '\0' || !has_expected_sha512 || expected_sha512 == NULL) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    job = ota_adapter_new_job(url);
+    if (job == NULL) {
+        return PORT_ERR_IO;
+    }
+    job->has_expected_sha512 = true;
+    memcpy(job->expected_sha512, expected_sha512, FLASH_BANK_SHA512_LEN);
+    return ota_adapter_launch(job);
+}
+
+static port_err_t ota_adapter_start_with_manifest(const char *url,
+                                                  const char *manifest_url,
+                                                  char bank_letter)
+{
+    ota_job_t *job;
+
+    if (url == NULL || url[0] == '\0' || manifest_url == NULL || manifest_url[0] == '\0' ||
+        (bank_letter != 'a' && bank_letter != 'b')) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    job = ota_adapter_new_job(url);
+    if (job == NULL) {
+        return PORT_ERR_IO;
+    }
+    strncpy(job->manifest_url, manifest_url, sizeof(job->manifest_url) - 1);
+    job->bank_letter = bank_letter;
+    return ota_adapter_launch(job);
 }
 
 static ota_status_t ota_adapter_get_status(void)
@@ -555,6 +665,7 @@ static void ota_adapter_set_progress_cb(ota_progress_cb_t cb, void *ctx)
 
 static const ota_port_t s_ota_port = {
     .start = ota_adapter_start,
+    .start_with_manifest = ota_adapter_start_with_manifest,
     .get_status = ota_adapter_get_status,
     .abort = ota_adapter_abort,
     .set_progress_cb = ota_adapter_set_progress_cb,

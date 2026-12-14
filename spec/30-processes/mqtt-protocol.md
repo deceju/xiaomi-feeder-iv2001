@@ -65,7 +65,7 @@ event; the retained `.../dispense/progress` topic is a best-effort live view.
 | `.../cmd/child_lock` | `ON` or `OFF` (plain text) — see [Child lock](#child-lock) | 1 |
 | `.../cmd/config` | `{"tz_rule":"...", "tz_label":"..."}` — **legacy** time slice only; see [Config snapshot](#config-snapshot) | 1 |
 | `.../cmd/reboot` | `{}` — restart the device ([Reboot command](#reboot-command)) | 1 |
-| `.../cmd/ota` | `{"url": "http://...", "sha512": "<128 hex chars>"}` — `sha512` optional; or `{"install":true}` ([One-button install](ota-flow.md#one-button-install)) | 1 |
+| `.../cmd/ota` | `{"url": "http://...", "sha512": "<128 hex chars>"}` — `sha512` required; or `{"install":true}` ([One-button install](ota-flow.md#one-button-install), hash read from `manifest.json`) | 1 |
 | `.../cmd/ota_base` | Plain-text `http(s)://host[:port]/dir` firmware folder; stored in NVDM `system/ota_base`, retained on `.../ota/base` | 1 |
 | `.../cmd/eaten_reset` | `{}` — zero today's eaten total | 1 |
 | `.../cmd/portion_cal` | `{}` — turn 3 portions open-loop, weigh once, set grams per portion; `{"action":"reset"}` → 10 g. Result retained on `.../portion` `{"g":"8.5","status":"ok"\|"failed"\|"default"}` | 1 |
@@ -1231,6 +1231,10 @@ not published directly from the OTA handler.
 | `download_failed` | HTTP download or flash write failure |
 | `verify_failed` | Bank hash differs from the manifest `sha512`, bank unreadable, or the written image has no vector table for the target bank (image linked for the other bank) |
 | `image_too_large` | Image exceeds inactive bank capacity |
+| `sha512_missing` | `cmd/ota` with a `url` but no `sha512`: refused, nothing written |
+| `no_base_url` | `{"install":true}` with no firmware folder URL stored (`cmd/ota_base`) |
+| `manifest_failed` | `{"install":true}`: `<base>/manifest.json` missing, unreachable, over 1 KB, or without a valid `sha512_<bank>`; nothing written |
+| `busy_dispense` | A dispense is running |
 | `rolled_back` | The bootloader hit the boot-attempt limit on the new slot and switched back to the previous bank; reported by the surviving firmware on its next connect ([ota-flow.md](ota-flow.md) § Slot health) |
 
 ### `cmd/ota` payload
@@ -1238,4 +1242,4 @@ not published directly from the OTA handler.
 | Field | Required | Description |
 |-------|----------|-------------|
 | `url` | yes | HTTP or HTTPS firmware URL (max 255 chars) |
-| `sha512` | no | Expected image SHA-512 as 128 lowercase/uppercase hex digits; when omitted, the bank hash is stored without comparison ([ota-flow.md](ota-flow.md) § Verification) |
+| `sha512` | yes | Expected image SHA-512 as 128 lowercase/uppercase hex digits; without it the command is refused with `sha512_missing` ([ota-flow.md](ota-flow.md) § Verification) |

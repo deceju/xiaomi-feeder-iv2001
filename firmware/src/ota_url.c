@@ -92,6 +92,26 @@ static port_err_t ota_hex_nibble(char c, uint8_t *out)
     return PORT_ERR_INVALID_ARG;
 }
 
+static port_err_t ota_sha512_from_hex(const char *hex, uint8_t out[FLASH_BANK_SHA512_LEN])
+{
+    size_t i;
+
+    if (strlen(hex) != OTA_SHA512_HEX_LEN) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    for (i = 0; i < FLASH_BANK_SHA512_LEN; i++) {
+        uint8_t hi;
+        uint8_t lo;
+
+        if (ota_hex_nibble(hex[i * 2], &hi) != PORT_OK ||
+            ota_hex_nibble(hex[i * 2 + 1], &lo) != PORT_OK) {
+            return PORT_ERR_INVALID_ARG;
+        }
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return PORT_OK;
+}
+
 port_err_t ota_url_validate(const char *url)
 {
     size_t len;
@@ -123,7 +143,6 @@ port_err_t ota_cmd_parse(const char *payload,
                          bool *has_sha512_out)
 {
     char sha_hex[OTA_SHA512_HEX_LEN + 1];
-    size_t i;
 
     if (payload == NULL || url_out == NULL || has_sha512_out == NULL) {
         return PORT_ERR_INVALID_ARG;
@@ -148,22 +167,36 @@ port_err_t ota_cmd_parse(const char *payload,
         return PORT_OK;
     }
 
-    if (strlen(sha_hex) != OTA_SHA512_HEX_LEN) {
+    if (ota_sha512_from_hex(sha_hex, sha512_out) != PORT_OK) {
         return PORT_ERR_INVALID_ARG;
-    }
-
-    for (i = 0; i < FLASH_BANK_SHA512_LEN; i++) {
-        uint8_t hi;
-        uint8_t lo;
-
-        if (ota_hex_nibble(sha_hex[i * 2], &hi) != PORT_OK ||
-            ota_hex_nibble(sha_hex[i * 2 + 1], &lo) != PORT_OK) {
-            return PORT_ERR_INVALID_ARG;
-        }
-
-        sha512_out[i] = (uint8_t)((hi << 4) | lo);
     }
 
     *has_sha512_out = true;
     return PORT_OK;
+}
+
+port_err_t ota_manifest_parse(const char *json,
+                              size_t len,
+                              char bank_letter,
+                              uint8_t sha512_out[FLASH_BANK_SHA512_LEN],
+                              char *version_out,
+                              size_t version_len)
+{
+    char key[16];
+    char sha_hex[OTA_SHA512_HEX_LEN + 1];
+
+    if (json == NULL || sha512_out == NULL || (bank_letter != 'a' && bank_letter != 'b')) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    if (version_out != NULL && version_len > 0u) {
+        version_out[0] = '\0';
+        if (!ota_json_find_string(json, len, "version", version_out, version_len)) {
+            version_out[0] = '\0';
+        }
+    }
+    (void)snprintf(key, sizeof(key), "sha512_%c", bank_letter);
+    if (!ota_json_find_string(json, len, key, sha_hex, sizeof(sha_hex))) {
+        return PORT_ERR_NOT_FOUND;
+    }
+    return ota_sha512_from_hex(sha_hex, sha512_out);
 }

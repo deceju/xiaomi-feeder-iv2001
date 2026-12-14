@@ -156,6 +156,23 @@ void ota_client_set_device_id(const char *device_id)
     app_log_debug("ota", "device_id=%s status_topic=%s", s_device_id, s_status_topic);
 }
 
+static void ota_client_after_start(port_err_t err)
+{
+    if (err == PORT_ERR_BUSY) {
+        app_log_error("ota", "start busy");
+        ota_client_publish_status("error", 0, "already_in_progress");
+        return;
+    }
+    if (err != PORT_OK) {
+        app_log_error("ota", "start failed err=%d", (int)err);
+        ota_client_publish_status("error", 0, "invalid_url");
+        return;
+    }
+
+    app_log_info("ota", "download started");
+    display_ota_indicator_start();
+}
+
 void ota_client_on_mqtt_message(const char *topic, const void *payload, size_t len)
 {
     char url[OTA_URL_MAX_LEN + 1];
@@ -188,30 +205,46 @@ void ota_client_on_mqtt_message(const char *topic, const void *payload, size_t l
     payload_buf[len] = '\0';
 
     if (mqtt_json_has_key(payload_buf, len, "install")) {
-        /* One-button install: <base>/petfeeder_<inactive bank>.bin. */
+        /* One-button install: <base>/petfeeder_<inactive bank>.bin, its hash
+         * taken from <base>/manifest.json (ota-flow.md § One-button install). */
         bool install = false;
         char inactive = (ota_client_active_bank_letter() == 'A') ? 'b' : 'a';
+        char manifest_url[OTA_URL_MAX_LEN + 1];
 
         if (!mqtt_json_find_bool(payload_buf, len, "install", &install) || !install) {
             app_log_info("ota", "install ignored (not true)");
             return;
         }
-        has_sha512 = false;
-        if (!ota_base_build_url(inactive, url, sizeof(url))) {
+        if (!ota_base_build_url(inactive, url, sizeof(url)) ||
+            !ota_base_build_manifest_url(manifest_url, sizeof(manifest_url))) {
             ota_client_publish_status("error", 0, "no_base_url");
             return;
         }
-        err = PORT_OK;
-    } else {
-        err = ota_cmd_parse(payload_buf, len, url, sizeof(url), sha512, &has_sha512);
+        if (dispense_is_active()) {
+            app_log_error("ota", "rejected: dispense in progress");
+            ota_client_publish_status("error", 0, "busy_dispense");
+            return;
+        }
+        ota_client_publish_status("downloading", 0, "");
+        err = ota_port_get()->start_with_manifest(url, manifest_url, inactive);
+        ota_client_after_start(err);
+        return;
     }
+
+    err = ota_cmd_parse(payload_buf, len, url, sizeof(url), sha512, &has_sha512);
     if (err != PORT_OK) {
         app_log_error("ota", "cmd parse failed");
         ota_client_publish_status("error", 0, "invalid_url");
         return;
     }
+    if (!has_sha512) {
+        /* Nothing is written to flash without a hash to check it against. */
+        app_log_error("ota", "rejected: no sha512");
+        ota_client_publish_status("error", 0, "sha512_missing");
+        return;
+    }
 
-    app_log_debug("ota", "parsed url=%s sha512=%s", url, has_sha512 ? "yes" : "no");
+    app_log_debug("ota", "parsed url=%s", url);
 
     if (dispense_is_active()) {
         app_log_error("ota", "rejected: dispense in progress");
@@ -221,20 +254,8 @@ void ota_client_on_mqtt_message(const char *topic, const void *payload, size_t l
 
     ota_client_publish_status("downloading", 0, "");
 
-    err = ota_port_get()->start(url, sha512, has_sha512);
-    if (err == PORT_ERR_BUSY) {
-        app_log_error("ota", "start busy");
-        ota_client_publish_status("error", 0, "already_in_progress");
-        return;
-    }
-    if (err != PORT_OK) {
-        app_log_error("ota", "start failed err=%d", (int)err);
-        ota_client_publish_status("error", 0, "invalid_url");
-        return;
-    }
-
-    app_log_info("ota", "download started");
-    display_ota_indicator_start();
+    err = ota_port_get()->start(url, sha512, true);
+    ota_client_after_start(err);
 }
 
 void ota_client_on_mqtt_connected(void)

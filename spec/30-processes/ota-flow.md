@@ -10,7 +10,8 @@ User publishes to `.../cmd/ota`:
 {"url": "http://192.168.1.100:8080/firmware.bin", "sha512": "<128 hex chars>"}
 ```
 
-The `sha512` field is optional; when present it must match the SHA-512 of the
+The `sha512` field is required: a `url` without it is refused with
+`sha512_missing` before anything is erased. It must match the SHA-512 of the
 image as written to the inactive bank (see [Verification](#verification)).
 
 Device validates URL (non-empty, http:// or https:// scheme).
@@ -19,11 +20,34 @@ Device validates URL (non-empty, http:// or https:// scheme).
 
 `cmd/ota_base` stores a firmware folder URL (for example
 `http://10.20.10.5:8123/local/feeder`, e.g. Home Assistant's `www` folder). The
-Home Assistant button *Install firmware update* publishes `cmd/ota {"install":true}`.
-The device then downloads `<base>/petfeeder_<x>.bin` where `<x>` is the letter of
-the **inactive** bank (`a` when running from B, `b` when running from A) and the
-usual flow below applies. No `sha512` is sent (the image header and slot health
-checks still apply). Missing base: `ota/status` error `no_base_url`.
+Home Assistant button *Install firmware update* publishes `cmd/ota {"install":true}`;
+the web page button posts `/api/ota_install`, which is answered first and then
+handed to the app task as `EVT_OTA_INSTALL` (the OTA stops the web server, so
+it must not run inside the request) ([web-ui.md](web-ui.md)).
+
+The folder holds three files, all written by `tools/build-firmware.sh` into
+`firmware/flash/`: `petfeeder_a.bin`, `petfeeder_b.bin` and `manifest.json`:
+
+```json
+{
+  "version": "<git describe>",
+  "sha512_a": "<128 hex: SHA-512 of petfeeder_a.bin>",
+  "sha512_b": "<128 hex: SHA-512 of petfeeder_b.bin>"
+}
+```
+
+`<x>` is the letter of the **inactive** bank (`a` when running from B, `b` when
+running from A). In the download worker, after the preflight and before
+anything is erased, the device GETs `<base>/manifest.json` (body at most
+`[tune]` 1 KB), takes `sha512_<x>` and logs `manifest ok version=<v> bank=<x>`.
+Missing file, HTTP status other than 200, larger body, or a missing or
+malformed `sha512_<x>`: `ota/status` error `manifest_failed`, both banks
+untouched, idle tasks resumed. Otherwise it downloads `<base>/petfeeder_<x>.bin`
+and the usual flow below applies with that hash. Missing base: `ota/status`
+error `no_base_url`.
+
+Nothing is installed without a hash: the bank swap happens only when the
+bank's SHA-512 equals the one from the command or the manifest. `[design]`
 
 ## Pre-flight checks
 
@@ -139,9 +163,9 @@ After the download loop completes (`download complete bytes=N`):
    ([partition-layout.md](../40-architecture/partition-layout.md) § CM4 cache
    regions), so stale lines from before the erase must not feed the hash.
    `[design]`
-3. When the manifest carried `sha512`, compare the bank hash to it. On
-   mismatch: log `sha512 mismatch`, publish error `"verify_failed"`, do not
-   swap banks. Without a manifest hash the bank hash is accepted as-is.
+3. Compare the bank hash to the expected one (from `cmd/ota` `sha512` or from
+   `manifest.json`; there is always one). On mismatch: log `sha512 mismatch`,
+   publish error `"verify_failed"`, do not swap banks.
 4. Store the bank hash in the A/B control block when the active flag flips
    ([partition-layout.md](../40-architecture/partition-layout.md#ab-control-block)).
 

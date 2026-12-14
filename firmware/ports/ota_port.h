@@ -36,6 +36,12 @@ typedef struct ota_port {
     port_err_t (*start)(const char *url,
                         const uint8_t *expected_sha512,
                         bool has_expected_sha512);
+    /* One-button install: fetch manifest_url first, take sha512_<bank_letter>
+     * from it, then download url and require that hash. Manifest missing or
+     * without a valid hash: OTA_STATUS_ERROR "manifest_failed", nothing written. */
+    port_err_t (*start_with_manifest)(const char *url,
+                                      const char *manifest_url,
+                                      char bank_letter);
     ota_status_t (*get_status)(void);
     port_err_t (*abort)(void);
     void (*set_progress_cb)(ota_progress_cb_t cb, void *ctx);

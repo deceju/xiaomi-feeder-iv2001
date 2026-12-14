@@ -153,3 +153,63 @@ void test_ota_url_rejects_too_long(void)
 
     TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG, ota_url_validate(url));
 }
+
+/* ota-flow.md § One-button install: manifest.json written by build-firmware.sh. */
+static void manifest_hex(char *hex, char first)
+{
+    int i;
+
+    for (i = 0; i < OTA_SHA512_HEX_LEN; i++) {
+        hex[i] = "0123456789abcdef"[i % 16];
+    }
+    hex[0] = first;
+    hex[OTA_SHA512_HEX_LEN] = '\0';
+}
+
+void test_ota_manifest_picks_the_inactive_bank_hash(void)
+{
+    char a[OTA_SHA512_HEX_LEN + 1];
+    char b[OTA_SHA512_HEX_LEN + 1];
+    char json[512];
+    char version[32];
+    uint8_t sha[64];
+
+    manifest_hex(a, 'a');
+    manifest_hex(b, 'b');
+    snprintf(json, sizeof(json),
+             "{\n  \"version\": \"v10-abc1234\",\n  \"sha512_a\": \"%s\",\n  \"sha512_b\": \"%s\"\n}\n",
+             a, b);
+
+    TEST_ASSERT_EQUAL(PORT_OK, ota_manifest_parse(json, strlen(json), 'b', sha,
+                                                  version, sizeof(version)));
+    TEST_ASSERT_EQUAL_HEX8(0xb1, sha[0]);
+    TEST_ASSERT_EQUAL_STRING("v10-abc1234", version);
+    TEST_ASSERT_EQUAL(PORT_OK, ota_manifest_parse(json, strlen(json), 'a', sha, NULL, 0u));
+    TEST_ASSERT_EQUAL_HEX8(0xa1, sha[0]);
+}
+
+void test_ota_manifest_without_the_bank_hash_is_refused(void)
+{
+    char a[OTA_SHA512_HEX_LEN + 1];
+    char json[320];
+    uint8_t sha[64];
+
+    manifest_hex(a, 'a');
+    snprintf(json, sizeof(json), "{\"version\":\"x\",\"sha512_a\":\"%s\"}", a);
+    TEST_ASSERT_EQUAL(PORT_ERR_NOT_FOUND, ota_manifest_parse(json, strlen(json), 'b', sha, NULL, 0u));
+}
+
+void test_ota_manifest_with_a_bad_hash_is_refused(void)
+{
+    uint8_t sha[64];
+    const char *short_hash = "{\"sha512_a\":\"abcd\"}";
+    char json[320];
+    char a[OTA_SHA512_HEX_LEN + 1];
+
+    TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG,
+                      ota_manifest_parse(short_hash, strlen(short_hash), 'a', sha, NULL, 0u));
+    manifest_hex(a, 'z');
+    snprintf(json, sizeof(json), "{\"sha512_a\":\"%s\"}", a);
+    TEST_ASSERT_EQUAL(PORT_ERR_INVALID_ARG, ota_manifest_parse(json, strlen(json), 'a', sha, NULL, 0u));
+    TEST_ASSERT_EQUAL(PORT_ERR_NOT_FOUND, ota_manifest_parse("", 0u, 'a', sha, NULL, 0u));
+}

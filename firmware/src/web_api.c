@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "app_cmd_dispatch.h"
+#include "app_event.h"
 #include "app_lock.h"
 #include "app_log.h"
 #include "web_admin.h"
@@ -721,7 +722,15 @@ static int web_api_dispatch_post(web_api_route_t route,
                                                                 schedule_feed_next_reason(r));
     }
     if (route == WEB_API_POST_OTA_INSTALL) {
-        ota_client_request_install();
+        /* Answer first: the OTA stops this very server (ota-flow.md § Pre-download
+         * memory reclaim), so the app task starts it after this reply is sent. */
+        app_event_t ev;
+
+        memset(&ev, 0, sizeof(ev));
+        ev.type = EVT_OTA_INSTALL;
+        if (!app_event_post(&ev)) {
+            return web_api_write_error(resp, resp_len, "busy");
+        }
         return web_api_write_ok(resp, resp_len);
     }
     if (route == WEB_API_POST_LANG) {

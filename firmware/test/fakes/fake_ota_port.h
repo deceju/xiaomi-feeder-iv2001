@@ -15,6 +15,9 @@ typedef struct fake_ota_port_state {
     char last_url[OTA_URL_MAX_LEN + 1];
     uint8_t last_sha512[FLASH_BANK_SHA512_LEN];
     bool last_has_sha512;
+    unsigned manifest_starts;
+    char last_manifest_url[OTA_URL_MAX_LEN + 1];
+    char last_bank_letter;
     port_err_t start_result;
     ota_status_t status;
     ota_progress_cb_t progress_cb;

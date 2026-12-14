@@ -41,6 +41,18 @@ bool ota_base_build_url(char bank_letter, char *buf, size_t len)
     return written > 0 && (size_t)written < len;
 }
 
+bool ota_base_build_manifest_url(char *buf, size_t len)
+{
+    char base[OTA_BASE_MAX_LEN + 1u];
+    int written;
+
+    if (buf == NULL || !ota_base_get(base, sizeof(base))) {
+        return false;
+    }
+    written = snprintf(buf, len, "%s/" OTA_MANIFEST_NAME, base);
+    return written > 0 && (size_t)written < len;
+}
+
 void ota_base_set_device_id(const char *device_id)
 {
     if (device_id == NULL || device_id[0] == '\0' ||

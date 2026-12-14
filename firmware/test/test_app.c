@@ -39,6 +39,8 @@
 #include "display_mqtt_indicator.h"
 #include "app_log.h"
 #include "weigh_product.h"
+#include "ota_base.h"
+#include "web_api.h"
 
 extern void fake_app_event_q_reset(void);
 extern size_t fake_app_event_q_depth(void);
@@ -136,7 +138,7 @@ void test_app_mqtt_message_ota_starts_download(void)
     const fake_ota_port_state_t *ota;
     app_event_t ev;
     const char *topic = "petfeeder/ddeeff/cmd/ota";
-    const char *payload = "{\"url\":\"http://10.0.0.5/fw.bin\"}";
+    const char *payload = "{\"url\":\"http://10.0.0.5/fw.bin\",\"sha512\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}";
 
     app_test_reset();
     fake_mqtt_port_reset();
@@ -157,6 +159,33 @@ void test_app_mqtt_message_ota_starts_download(void)
 
     ota = fake_ota_port_state();
     TEST_ASSERT_EQUAL_UINT(1, ota->start_calls);
+}
+
+/* web-ui.md: the install button is answered before the OTA stops the web
+ * server; the app task starts the install afterwards. */
+void test_app_web_ota_install_answers_first_then_app_starts_it(void)
+{
+    const char *base = "http://10.20.10.5:8123/local/feeder";
+    char resp[64];
+
+    app_test_reset();
+    fake_config_port_reset();
+    fake_mqtt_port_reset();
+    fake_ota_port_reset();
+    mqtt_client_test_bootstrap();
+    mqtt_client_test_set_device_id("ddeeff");
+    fake_mqtt_port_get()->connect(NULL);
+    ota_client_set_device_id("ddeeff");
+    ota_client_start();
+    TEST_ASSERT_EQUAL(PORT_OK, ota_base_handle(base, strlen(base)));
+
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_post(WEB_API_POST_OTA_INSTALL, "{}", 2u,
+                                                    resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", resp);
+    TEST_ASSERT_EQUAL_UINT(0, fake_ota_port_state()->start_calls);
+
+    app_step();
+    TEST_ASSERT_EQUAL_UINT(1, fake_ota_port_state()->manifest_starts);
 }
 
 void test_app_mqtt_message_dispense_submits_portion(void)

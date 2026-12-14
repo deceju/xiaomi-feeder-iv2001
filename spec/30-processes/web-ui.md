@@ -169,7 +169,7 @@ POST body is the exact MQTT command payload for the equivalent topic.
 | POST | `/api/dispense_amount` | `cmd/dispense_amount` `{"g":N}` |
 | POST | `/api/problem_clear` | `cmd/problem_clear` |
 | POST | `/api/schedule/feed_next` | `cmd/schedule/feed_next`; refusal reasons in `error` |
-| POST | `/api/ota_install` | Same as `cmd/ota {"install":true}` (installs `<firmware URL>/petfeeder_<inactive bank>.bin`) |
+| POST | `/api/ota_install` | Same as `cmd/ota {"install":true}` (installs `<firmware URL>/petfeeder_<inactive bank>.bin`, hash from `<firmware URL>/manifest.json`). Answers `{"ok":true}` at once and posts `EVT_OTA_INSTALL` to the app task, which starts the install after the reply is sent (the OTA stops this server); progress shows in `ota` of `/api/status` |
 | POST | `/api/lang` | `{"lang":"fr"\|"en"}` — page language, NVDM `system/lang` |
 | POST | `/api/feed_limit` | `cmd/feed_limit` |
 | POST | `/api/ota_base` | `cmd/ota_base` plain-text URL |

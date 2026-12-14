@@ -6,7 +6,7 @@
 #
 # Steps: printf ban, web bundle up to date + size budget, web tests,
 # host tests (-Werror), host tests under ASan/UBSan, ARM build of both banks,
-# flash/RAM budgets, firmware version embedded in both banks.
+# flash/RAM budgets, firmware version embedded in both banks, manifest hashes.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -125,6 +125,21 @@ arm_version() {
     return $rc
 }
 
+arm_manifest() {
+    local flash="$ROOT/firmware/flash" rc=0 letter sha
+    [ -f "$flash/manifest.json" ] || { echo "no firmware/flash/manifest.json" >&2; return 1; }
+    for letter in a b; do
+        sha="$(sha512sum "$flash/petfeeder_$letter.bin" | awk '{print $1}')"
+        if grep -q "\"sha512_$letter\": \"$sha\"" "$flash/manifest.json"; then
+            echo "manifest sha512_$letter matches petfeeder_$letter.bin"
+        else
+            echo "manifest sha512_$letter does not match petfeeder_$letter.bin" >&2
+            rc=1
+        fi
+    done
+    return $rc
+}
+
 run "no printf in firmware/src" no_printf
 run "never send the CS1270 calibrate/zero commands" no_cs1270_cal
 run "build file lists match the sources" file_lists
@@ -143,6 +158,7 @@ else
         ok "ARM build (bank A + bank B)"
         run "flash and RAM budgets" arm_budgets
         run "firmware version in both banks" arm_version
+        run "manifest.json matches both banks" arm_manifest
     else
         ko "ARM build (bank A + bank B)"
     fi
