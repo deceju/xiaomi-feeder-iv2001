@@ -8,6 +8,7 @@
 #include "fake_ota_port.h"
 #include "fake_time.h"
 #include "fake_boot_bank.h"
+#include "feeder_runtime.h"
 #include "mqtt_outbox.h"
 #include "ota_client.h"
 
@@ -30,6 +31,7 @@ static void setup_ota_client_connected(void)
     fake_mqtt_port_reset();
     fake_ota_port_reset();
     mqtt_outbox_reset();
+    feeder_runtime_test_reset();
 
     fake_mqtt_port_get()->connect(NULL);
     ota_client_set_device_id(TEST_DEVICE_ID);
@@ -58,6 +60,62 @@ void test_ota_cmd_valid_starts_download(void)
     TEST_ASSERT_EQUAL_STRING("petfeeder/ddeeff/ota/status", mqtt->last_publish_topic);
     TEST_ASSERT_EQUAL_STRING("{\"state\":\"downloading\",\"pct\":0,\"error\":\"\",\"bank\":\"A\"}",
                              mqtt->last_publish_payload);
+}
+
+void test_ota_cmd_refused_while_dispense_active(void)
+{
+    const fake_mqtt_port_state_t *mqtt;
+    const fake_ota_port_state_t *ota;
+    const char *topic = "petfeeder/ddeeff/cmd/ota";
+    const char *payload = "{\"url\":\"http://10.0.0.5/fw.bin\"}";
+
+    setup_ota_client_connected();
+    feeder_runtime_set_dispense_active(true);
+
+    ota_client_on_mqtt_message(topic, payload, strlen(payload));
+    drain_ota_outbox();
+
+    mqtt = fake_mqtt_port_state();
+    ota = fake_ota_port_state();
+
+    TEST_ASSERT_EQUAL_UINT(0, ota->start_calls);
+    TEST_ASSERT_EQUAL_UINT(1, mqtt->publish_calls);
+    TEST_ASSERT_EQUAL_STRING("{\"state\":\"error\",\"pct\":0,\"error\":\"busy_dispense\",\"bank\":\"A\"}",
+                             mqtt->last_publish_payload);
+}
+
+void test_ota_cmd_starts_once_dispense_ends(void)
+{
+    const fake_ota_port_state_t *ota;
+    const char *topic = "petfeeder/ddeeff/cmd/ota";
+    const char *payload = "{\"url\":\"http://10.0.0.5/fw.bin\"}";
+
+    setup_ota_client_connected();
+    feeder_runtime_set_dispense_active(true);
+    ota_client_on_mqtt_message(topic, payload, strlen(payload));
+    feeder_runtime_set_dispense_active(false);
+    ota_client_on_mqtt_message(topic, payload, strlen(payload));
+    drain_ota_outbox();
+
+    ota = fake_ota_port_state();
+    TEST_ASSERT_EQUAL_UINT(1, ota->start_calls);
+    TEST_ASSERT_EQUAL_STRING("http://10.0.0.5/fw.bin", ota->last_url);
+}
+
+void test_ota_cmd_dispense_check_runs_before_url_check(void)
+{
+    const fake_mqtt_port_state_t *mqtt;
+    const char *topic = "petfeeder/ddeeff/cmd/ota";
+    const char *payload = "{\"url\":\"file:///tmp/fw.bin\"}";
+
+    setup_ota_client_connected();
+    feeder_runtime_set_dispense_active(true);
+
+    ota_client_on_mqtt_message(topic, payload, strlen(payload));
+    drain_ota_outbox();
+
+    mqtt = fake_mqtt_port_state();
+    TEST_ASSERT_NOT_NULL(strstr(mqtt->last_publish_payload, "\"error\":\"busy_dispense\""));
 }
 
 void test_ota_cmd_already_in_progress(void)

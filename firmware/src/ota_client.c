@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app_log.h"
+#include "feeder_runtime.h"
 #include "boot_bank_target.h"
 
 #include "mqtt_outbox.h"
@@ -168,6 +169,13 @@ void ota_client_on_mqtt_message(const char *topic, const void *payload, size_t l
 
     if (mqtt_route_classify(topic, s_device_id) != MQTT_ROUTE_CMD_OTA) {
         app_log_debug("ota", "cmd ignored: not ota (device_id=%s)", s_device_id);
+        return;
+    }
+
+    /* ota-flow.md § Pre-flight checks: dispense first, on the task that sets the flag. */
+    if (feeder_runtime_dispense_active()) {
+        app_log_warn("ota", "cmd rejected: dispense in progress");
+        ota_client_publish_status("error", 0, "busy_dispense");
         return;
     }
 
