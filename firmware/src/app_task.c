@@ -11,6 +11,9 @@
 #include "app.h"
 #include "app_event.h"
 #include "app_event_port.h"
+#include "app_log.h"
+#include "boot_bank_target.h"
+#include "fw_version.h"
 #include "aw9523_irq_adapter.h"
 #include "wdt_adapter.h"
 #include "button_input.h"
@@ -131,10 +134,21 @@ static void app_task_fn(void *param)
     }
 }
 
+static void app_log_firmware_version(void)
+{
+    char line[64];
+
+    if (fw_version_format_boot_line(line, sizeof(line), fw_version(),
+                                    boot_bank_query_active()) > 0) {
+        app_log_info("app", "%s", line);
+    }
+}
+
 void app_start(void)
 {
     app_event_port_init();
     wdt_adapter_log_reset_reason();
+    app_log_firmware_version();
     time_sync_init();
     tz_rule_init();
     schedule_init();
