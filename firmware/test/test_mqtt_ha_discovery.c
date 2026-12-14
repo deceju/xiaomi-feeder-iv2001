@@ -578,3 +578,71 @@ void test_mqtt_ha_format_feed_next_button(void)
     assert_common(buf, "feed_next");
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"command_topic\":\"petfeeder/ddeeff/cmd/schedule/feed_next\""));
 }
+
+#define TEST_DEVICE_ID_32 "0123456789abcdef0123456789abcdef"
+
+/* mqtt-protocol.md § HA discovery: every entity fits with the longest device id. */
+void test_mqtt_ha_discovery_every_entity_fits_a_32_char_device_id(void)
+{
+    char buf[MQTT_OUTBOX_MAX_PAYLOAD];
+    unsigned i;
+
+    TEST_ASSERT_EQUAL_UINT(MQTT_DEVICE_ID_MAX_LEN, strlen(TEST_DEVICE_ID_32));
+    for (i = 0u; i < mqtt_ha_discovery_entity_count(); i++) {
+        const char *object_id = NULL;
+        int n = mqtt_ha_discovery_format_entity(i, buf, sizeof(buf), TEST_DEVICE_ID_32, &object_id);
+
+        if (n < 0 || (size_t)n >= MQTT_OUTBOX_MAX_PAYLOAD) {
+            char msg[96];
+
+            snprintf(msg, sizeof(msg), "entity %u (%s) does not fit", i,
+                     object_id != NULL ? object_id : "?");
+            TEST_FAIL_MESSAGE(msg);
+        }
+    }
+}
+
+/* mqtt-protocol.md § Discovery pacing. Regression: an entity that could not
+ * be formatted was retried forever and blocked every entity after it. */
+void test_mqtt_ha_discovery_skips_an_entity_that_cannot_be_built(void)
+{
+    const fake_mqtt_port_state_t *mqtt;
+    unsigned guard = 0u;
+
+    setup_discovery_outbox();
+    mqtt_ha_discovery_schedule(TEST_DEVICE_ID);
+    mqtt_ha_discovery_test_break_entity(1u);
+
+    while ((mqtt_ha_discovery_remaining() > 0u || mqtt_outbox_pending() > 0u) &&
+           guard++ < 400u) {
+        (void)mqtt_ha_discovery_pump();
+        if (!mqtt_outbox_drain_one(fake_mqtt_port_get())) {
+            fake_time_advance_ms(101u);
+            (void)mqtt_outbox_drain_one(fake_mqtt_port_get());
+        }
+    }
+
+    mqtt = fake_mqtt_port_state();
+    TEST_ASSERT_EQUAL_UINT(0, mqtt_ha_discovery_remaining());
+    TEST_ASSERT_EQUAL_UINT(mqtt_ha_discovery_entity_count() - 1u, mqtt->publish_calls);
+    TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/petfeeder_ddeeff/firmware_bank/config",
+                             mqtt->last_publish_topic);
+    mqtt_ha_discovery_test_reset();
+}
+
+void test_mqtt_ha_discovery_publishes_all_with_a_32_char_device_id(void)
+{
+    unsigned guard = 0u;
+
+    setup_discovery_outbox();
+    mqtt_ha_discovery_schedule(TEST_DEVICE_ID_32);
+    while ((mqtt_ha_discovery_remaining() > 0u || mqtt_outbox_pending() > 0u) &&
+           guard++ < 400u) {
+        (void)mqtt_ha_discovery_pump();
+        if (!mqtt_outbox_drain_one(fake_mqtt_port_get())) {
+            fake_time_advance_ms(101u);
+            (void)mqtt_outbox_drain_one(fake_mqtt_port_get());
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(mqtt_ha_discovery_entity_count(), fake_mqtt_port_state()->publish_calls);
+}

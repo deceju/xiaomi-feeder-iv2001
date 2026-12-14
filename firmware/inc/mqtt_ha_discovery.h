@@ -120,5 +120,8 @@ unsigned mqtt_ha_discovery_remaining(void);
 void mqtt_ha_discovery_disarm(void);
 
 void mqtt_ha_discovery_test_reset(void);
+/* Test seam: entity <index> fails to build (as a config over 1024 B would);
+ * cleared by mqtt_ha_discovery_test_reset(). */
+void mqtt_ha_discovery_test_break_entity(unsigned index);
 
 #endif /* MQTT_HA_DISCOVERY_H */

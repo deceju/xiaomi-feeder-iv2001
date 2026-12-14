@@ -153,8 +153,14 @@ the background, not as one burst:
   re-arms from the first entity.
 - When the outbox stops accepting (disconnect, OTA suspend) discovery
   disarms; the next connect re-arms it.
-- A failed enqueue (payload formatting or full ring) retries the same entity
-  on the next tick.
+- A full ring (or the outbox briefly not taking the item) retries the same
+  entity on the next tick.
+- An entity whose topic or payload cannot be built (formatting error, topic
+  or payload over the 128 B / 1024 B outbox limits) will never succeed: it is
+  logged once at `error` as `ha discovery skipped <object_id>: config does
+  not fit` and the pump moves on to the next entity, so one broken entity
+  never blocks the rest of the table. Every entity fits with a 32-character
+  `device_id` (host-tested).
 
 State and command-reply publishes enqueued by `app` keep at least
 `[tune]` 12 free slots (ring depth 24 minus the pacing threshold) while

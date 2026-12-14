@@ -2,6 +2,7 @@
  * Home Assistant MQTT discovery — spec/30-processes/mqtt-protocol.md
  */
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -25,7 +26,11 @@ static char s_ha_ip[20];
 
 void mqtt_ha_discovery_set_ip(const char *ip)
 {
-    (void)snprintf(s_ha_ip, sizeof(s_ha_ip), "%s", ip != NULL ? ip : "");
+    int n = snprintf(s_ha_ip, sizeof(s_ha_ip), "%s", ip != NULL ? ip : "");
+
+    if (n < 0 || (size_t)n >= sizeof(s_ha_ip)) {
+        s_ha_ip[0] = '\0';   /* no configuration_url rather than a cut one */
+    }
 }
 
 static int mqtt_ha_format_device_suffix(char *buf,
@@ -915,20 +920,29 @@ static int mqtt_ha_format_generic(char *buf,
                 != PORT_OK) {
             return -1;
         }
+        int n;
+
         if (g->attributes) {
-            (void)snprintf(state_member, sizeof(state_member),
-                           "\"state_topic\":\"%s\",\"json_attributes_topic\":\"%s\",",
-                           state_topic, state_topic);
+            n = snprintf(state_member, sizeof(state_member),
+                         "\"state_topic\":\"%s\",\"json_attributes_topic\":\"%s\",",
+                         state_topic, state_topic);
         } else {
-            (void)snprintf(state_member, sizeof(state_member), "\"state_topic\":\"%s\",",
-                           state_topic);
+            n = snprintf(state_member, sizeof(state_member), "\"state_topic\":\"%s\",",
+                         state_topic);
+        }
+        if (n < 0 || (size_t)n >= sizeof(state_member)) {
+            return -1;
         }
     }
     if (g->cmd_suffix != NULL) {
         if (mqtt_topic_format(cmd_topic, sizeof(cmd_topic), device_id, g->cmd_suffix) != PORT_OK) {
             return -1;
         }
-        (void)snprintf(cmd_member, sizeof(cmd_member), "\"command_topic\":\"%s\",", cmd_topic);
+        int n = snprintf(cmd_member, sizeof(cmd_member), "\"command_topic\":\"%s\",", cmd_topic);
+
+        if (n < 0 || (size_t)n >= sizeof(cmd_member)) {
+            return -1;
+        }
     }
     if (mqtt_topic_format(connection_topic, sizeof(connection_topic), device_id, "connection")
             != PORT_OK) {
@@ -1325,16 +1339,20 @@ static const mqtt_ha_entity_t s_ha_entities[] = {
     },
 };
 
-static bool mqtt_ha_enqueue_entity(const mqtt_ha_entity_t *entity,
-                                   const char *device_id)
+typedef enum {
+    HA_ENQUEUE_OK = 0,
+    HA_ENQUEUE_RETRY,     /* outbox full or not taking items: same entity next tick */
+    HA_ENQUEUE_SKIP,      /* topic or payload cannot be built: never will */
+} ha_enqueue_t;
+
+static unsigned s_broken_entity = UINT_MAX;   /* test seam */
+
+static ha_enqueue_t mqtt_ha_enqueue_entity(unsigned index, const char *device_id)
 {
+    const mqtt_ha_entity_t *entity = &s_ha_entities[index];
     char topic[128];
     char payload[MQTT_OUTBOX_MAX_PAYLOAD];
     int written;
-
-    if (entity == NULL || device_id == NULL || device_id[0] == '\0') {
-        return false;
-    }
 
     written = snprintf(topic,
                        sizeof(topic),
@@ -1343,20 +1361,21 @@ static bool mqtt_ha_enqueue_entity(const mqtt_ha_entity_t *entity,
                        device_id,
                        entity->object_id);
     if (written < 0 || (size_t)written >= sizeof(topic)) {
-        return false;
+        return HA_ENQUEUE_SKIP;
     }
 
-    written = entity->format_config(payload, sizeof(payload), device_id);
-    if (written < 0) {
-        return false;
+    written = (index == s_broken_entity) ? -1
+            : entity->format_config(payload, sizeof(payload), device_id);
+    if (written < 0 || (size_t)written >= sizeof(payload)) {
+        return HA_ENQUEUE_SKIP;
     }
 
     if (!mqtt_outbox_enqueue(topic, payload, (size_t)written, 1, true)) {
         app_log_debug("mqtt", "ha discovery enqueue failed topic=%s", topic);
-        return false;
+        return HA_ENQUEUE_RETRY;
     }
 
-    return true;
+    return HA_ENQUEUE_OK;
 }
 
 static char s_discovery_device_id[MQTT_DEVICE_ID_MAX_LEN + 1];
@@ -1382,8 +1401,14 @@ int mqtt_ha_discovery_format_entity(unsigned index, char *buf, size_t len, const
     return s_ha_entities[index].format_config(buf, len, device_id);
 }
 
+void mqtt_ha_discovery_test_break_entity(unsigned index)
+{
+    s_broken_entity = index;
+}
+
 void mqtt_ha_discovery_test_reset(void)
 {
+    s_broken_entity = UINT_MAX;
     s_discovery_device_id[0] = '\0';
     s_discovery_next = 0u;
     s_discovery_armed = false;
@@ -1430,8 +1455,16 @@ bool mqtt_ha_discovery_pump(void)
         return false;
     }
 
-    if (!mqtt_ha_enqueue_entity(&s_ha_entities[s_discovery_next], s_discovery_device_id)) {
+    switch (mqtt_ha_enqueue_entity((unsigned)s_discovery_next, s_discovery_device_id)) {
+    case HA_ENQUEUE_RETRY:
         return false;
+    case HA_ENQUEUE_SKIP:
+        app_log_error("mqtt", "ha discovery skipped %s: config does not fit",
+                      s_ha_entities[s_discovery_next].object_id);
+        break;
+    case HA_ENQUEUE_OK:
+    default:
+        break;
     }
 
     s_discovery_next++;
