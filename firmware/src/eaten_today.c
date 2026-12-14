@@ -19,6 +19,9 @@ static bool s_ref_valid;
 static weight_dg_t s_win[EATEN_TODAY_SETTLE_SAMPLES];
 static unsigned s_win_len;
 static unsigned s_win_head;
+static bool s_rise;             /* rise pending (eaten-today.md rule 5) */
+static weight_dg_t s_rise_dg;
+static unsigned s_rise_samples;
 static bool s_dirty;            /* RAM total differs from the NVDM copy */
 static bool s_forgotten;        /* group erased (factory reset): never write again */
 static bool s_window_started;
@@ -170,6 +173,7 @@ void eaten_today_reset(void)
 void eaten_today_invalidate(void)
 {
     s_ref_valid = false;
+    s_rise = false;
     s_win_len = 0u;
     s_win_head = 0u;
 }
@@ -222,6 +226,10 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
         eaten_today_invalidate();
         return;
     }
+    if (s_rise && ++s_rise_samples >= EATEN_TODAY_RISE_CONFIRM_SAMPLES) {
+        s_ref_dg = s_rise_dg;   /* lasted: food added (top-up, drift up) */
+        s_rise = false;
+    }
     if (!eaten_today_settled(presented_dg, &level)) {
         return;
     }
@@ -232,8 +240,15 @@ void eaten_today_on_idle_sample(weight_dg_t presented_dg, bool usable, uint32_t 
     }
 
     if (level > s_ref_dg + EATEN_TODAY_SETTLE_BAND_DG) {
-        s_ref_dg = level;   /* food added or drift up: rebase, never counted */
-    } else if (s_ref_dg - level >= EATEN_TODAY_MIN_EATEN_DG) {
+        if (!s_rise) {
+            s_rise = true;      /* held: a press is not food (rule 5) */
+            s_rise_dg = level;
+            s_rise_samples = 0u;
+        }
+        return;
+    }
+    s_rise = false;             /* back down: the rise was transient */
+    if (s_ref_dg - level >= EATEN_TODAY_MIN_EATEN_DG) {
         s_total_dg += s_ref_dg - level;
         s_ref_dg = level;
         s_dirty = true;        /* stored by eaten_today_poll / flush */
@@ -257,6 +272,9 @@ uint32_t eaten_today_day_key_now(void)
 
 void eaten_today_test_reset(void)
 {
+    s_rise = false;
+    s_rise_dg = 0;
+    s_rise_samples = 0u;
     s_dirty = false;
     s_forgotten = false;
     s_window_started = false;

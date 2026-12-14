@@ -14,6 +14,8 @@
 #define EATEN_TODAY_SETTLE_SAMPLES  6u   /* [tune] window, 3 s at 500 ms */
 #define EATEN_TODAY_SETTLE_BAND_DG  10   /* [tune] max-min inside the window */
 #define EATEN_TODAY_MIN_EATEN_DG    30   /* [tune] counted once 3 g below the reference */
+/* A rise must last this many usable samples to count as food added. */
+#define EATEN_TODAY_RISE_CONFIRM_SAMPLES 120u   /* [tune] 60 s at 500 ms */
 
 /* NVDM copy refreshed at most this often (eaten-today.md § Persistence). */
 #define EATEN_TODAY_PERSIST_MS      (15u * 60u * 1000u)   /* [tune] */

@@ -16,6 +16,7 @@ weigh driver stays stateless ([weighing.md](weighing.md)).
 | `day_key` | RAM + NVDM | Local date `YYYYMMDD` the total belongs to (0 = clock unknown) |
 | `ref_dg` | RAM | Last settled presented mass (the bowl level the pet is eating down from) |
 | `ref_valid` | RAM | False until a first usable settled sample |
+| `rise_dg`, rise pending | RAM | First settled level of a rise not yet confirmed as food added (rule 5) |
 
 ## Idle sample rule
 
@@ -34,16 +35,28 @@ calibrated, a sample is valid, `bowl_error` is clear, and auto-tare is anchored
    flickers by one count); the settled **level** is the window mean.
 4. First settled level after a rebase → `ref_dg = level`, `ref_valid = true`
    (a bouncing bowl never becomes the reference).
-5. Settled and `level > ref_dg + 10 dg` → `ref_dg = level` (food added or
-   drift up; never counted).
+5. **Rises are held before they count as food added.** Settled and
+   `level > ref_dg + 10 dg` with no rise pending → a rise starts:
+   `rise_dg = level`, `ref_dg` unchanged, nothing counted. While a rise is
+   pending:
+   - a settled level `≤ ref_dg + 10 dg` cancels it: the rise was transient (a
+     paw or muzzle pressing on the bowl, the bowl pushed) and counting goes on
+     against the old `ref_dg` (rule 6);
+   - after `[tune]` 120 usable samples (60 s) since it started, settled or
+     not, it is confirmed as food added (manual top-up, drift up):
+     `ref_dg = rise_dg`, then rule 6 applies to the current level.
+   A pet pressing 50 g on the bowl for 3 s and letting go therefore counts
+   nothing; a hand top-up of 50 g eaten right away counts from the topped-up
+   level once 60 s have passed.
 6. Settled and `ref_dg − level ≥ [tune]` 30 dg (3 g) → `total_dg +=
    ref_dg − level`, `ref_dg = level`; the total is published at once and
    marked for storage ([Persistence](#persistence)).
 7. Smaller drops are not counted until they accumulate past 3 g against
    `ref_dg`; one-count flicker alone never counts.
 
-Dispense completion and bowl removal call `eaten_today_invalidate()` so the
-next usable settled sample becomes the new `ref_dg` (food added by the feeder
+Dispense completion and bowl removal call `eaten_today_invalidate()` (which
+also drops a pending rise) so the next usable settled sample becomes the new
+`ref_dg` (food added by the feeder
 and bowl removal are never counted as eaten).
 
 ## Persistence

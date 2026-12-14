@@ -16,6 +16,8 @@ static void setup(void)
     eaten_today_init(DAY1);
 }
 
+static void feed_flicker(weight_dg_t dg, unsigned n, uint32_t day);
+
 /* Feed n identical samples. */
 static void feed(weight_dg_t dg, unsigned n, uint32_t day)
 {
@@ -67,9 +69,39 @@ void test_eaten_today_rise_is_never_counted_and_rebases(void)
 {
     setup();
     feed(300, 8u, DAY1);
-    feed(600, 8u, DAY1);   /* food added */
+    feed(600, EATEN_TODAY_RISE_CONFIRM_SAMPLES + 8u, DAY1);   /* food added, stays */
     feed(550, 8u, DAY1);   /* ate 5 g from the new level */
     TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
+
+/* Regression: a paw pressing on the bowl rebased the reference upwards, and
+ * letting go counted the paw's weight as eaten. */
+void test_eaten_today_transient_press_is_not_counted(void)
+{
+    setup();
+    feed(500, 8u, DAY1);
+    feed(1000, 8u, DAY1);   /* paw on the bowl for 4 s */
+    feed(500, 8u, DAY1);    /* paw lifted */
+    TEST_ASSERT_EQUAL_INT32(0, eaten_today_total_dg());
+}
+
+void test_eaten_today_press_then_eating_counts_only_food(void)
+{
+    setup();
+    feed(500, 8u, DAY1);
+    feed(800, 8u, DAY1);    /* pressing */
+    feed(450, 8u, DAY1);    /* ate 5 g */
+    TEST_ASSERT_EQUAL_INT32(50, eaten_today_total_dg());
+}
+
+void test_eaten_today_top_up_eaten_right_away_counts_from_top_up(void)
+{
+    setup();
+    feed(300, 8u, DAY1);
+    feed(600, 8u, DAY1);    /* hand top-up of 30 g */
+    feed_flicker(500, EATEN_TODAY_RISE_CONFIRM_SAMPLES, DAY1);   /* eating at once */
+    feed(250, 8u, DAY1);    /* bowl settles below the old level */
+    TEST_ASSERT_EQUAL_INT32(350, eaten_today_total_dg());
 }
 
 void test_eaten_today_invalidate_prevents_counting_dispense_jump(void)
