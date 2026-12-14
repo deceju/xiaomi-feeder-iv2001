@@ -49,11 +49,16 @@ The `spec/` tree is the wall between the two. Knowledge about the hardware
 and how the device should behave can cross it; the stock firmware's code
 and its design cannot.
 
+Watching what a factory device does is fine. Anything you can observe from
+the outside (a signal on a pin, timing, UART output, what the panel shows)
+is a fact about the hardware and can go into the spec with a provenance
+tag. What stays out is the stock firmware's own material.
+
 - **Spec side.** A spec change states facts and required behaviour in this
   project's own words: what a pin does, which bytes a chip expects, what the
-  user sees when the bowl is missing. It does not say "the stock firmware
-  does X", and it does not describe how the stock firmware is structured
-  (its tasks, modules, state machines or storage layout).
+  user sees when the bowl is missing. It does not quote the stock firmware
+  or describe how it is built (its tasks, modules, state machines or
+  storage layout).
 - **Code side.** Code is written from the spec alone. If you, or an agent
   working for you, have looked at the stock firmware for an area, split the
   work in two:
@@ -78,9 +83,10 @@ tests or PR text:
   endpoints, app strings;
 - reverse-engineering vocabulary.
 
-Matching stock behaviour is a [non-goal](spec/00-overview.md#non-goals), so
-"the stock firmware does it this way" is never a reason for a design on its
-own. Argue from what the user needs or what the hardware requires.
+Matching stock behaviour is a [non-goal](spec/00-overview.md#non-goals).
+How the factory device behaves can inform a design, but it does not justify
+one on its own: argue from what the user needs or what the hardware
+requires.
 
 Every fact in a spec carries a [provenance tag](spec/README.md#provenance-legend):
 
