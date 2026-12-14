@@ -9,7 +9,7 @@
 #include "timers.h"
 
 #include "app.h"
-#include "app_lock.h"
+#include "web_cmd.h"
 #include "feed_history.h"
 #include "task_watch.h"
 #include "app_event.h"
@@ -144,7 +144,7 @@ static void app_task_fn(void *param)
 
 void app_start(void)
 {
-    app_lock_init();
+    web_cmd_init();
     app_event_port_init();
     wdt_adapter_log_reset_reason();
     crash_hook_adapter_init();

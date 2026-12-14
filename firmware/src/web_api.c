@@ -10,7 +10,7 @@
 
 #include "app_cmd_dispatch.h"
 #include "app_event.h"
-#include "app_lock.h"
+#include "web_cmd.h"
 #include "app_log.h"
 #include "web_admin.h"
 #include "FreeRTOS.h"
@@ -691,56 +691,29 @@ int web_api_handle_post(web_api_route_t route,
     return web_api_dispatch_post(route, body, body_len, resp, resp_len);
 }
 
-/* Body already unlocked (key line stripped). */
-static int web_api_dispatch_post(web_api_route_t route,
-                                 const char *body,
-                                 size_t body_len,
-                                 char *resp,
-                                 size_t resp_len)
+/* App task (web_cmd): the state-changing part of a POST. */
+static int web_api_execute_post(int route_int,
+                                const char *body,
+                                size_t body_len,
+                                char *resp,
+                                size_t resp_len)
 {
+    web_api_route_t route = (web_api_route_t)route_int;
     mqtt_route_kind_t mqtt_route;
     port_err_t err;
     web_admin_action_t admin;
     bool is_admin = true;
 
-    if (route == WEB_API_POST_UNLOCK) {
-        return web_api_write_ok(resp, resp_len);
-    }
     if (route == WEB_API_POST_FEED_NEXT) {
         schedule_feed_next_t r;
 
-        if (!app_lock_take(3000u)) {
-            return web_api_write_error(resp, resp_len, "busy");
-        }
         r = schedule_feed_next();
         if (r == SCHEDULE_FEED_NEXT_OK) {
             mqtt_schedule_request_publish();
         }
-        app_lock_give();
         return r == SCHEDULE_FEED_NEXT_OK ? web_api_write_ok(resp, resp_len)
                                           : web_api_write_error(resp, resp_len,
                                                                 schedule_feed_next_reason(r));
-    }
-    if (route == WEB_API_POST_OTA_INSTALL) {
-        /* Answer first: the OTA stops this very server (ota-flow.md § Pre-download
-         * memory reclaim), so the app task starts it after this reply is sent. */
-        app_event_t ev;
-
-        memset(&ev, 0, sizeof(ev));
-        ev.type = EVT_OTA_INSTALL;
-        if (!app_event_post(&ev)) {
-            return web_api_write_error(resp, resp_len, "busy");
-        }
-        return web_api_write_ok(resp, resp_len);
-    }
-    if (route == WEB_API_POST_LANG) {
-        char lang[4];
-
-        if (body == NULL || !mqtt_json_find_string(body, body_len, "lang", lang, sizeof(lang)) ||
-            !web_admin_set_lang(lang)) {
-            return web_api_write_error(resp, resp_len, "rejected");
-        }
-        return web_api_write_ok(resp, resp_len);
     }
 
     switch (route) {
@@ -765,11 +738,7 @@ static int web_api_dispatch_post(web_api_route_t route,
         break;
     }
     if (is_admin) {
-        if (!app_lock_take(3000u)) {
-            return web_api_write_error(resp, resp_len, "busy");
-        }
         err = web_admin_run(admin, body, body_len);
-        app_lock_give();
         if (err == PORT_OK) {
             return web_api_write_ok(resp, resp_len);
         }
@@ -784,12 +753,7 @@ static int web_api_dispatch_post(web_api_route_t route,
         return web_api_write_error(resp, resp_len, "unknown_route");
     }
 
-    /* Web server task: serialise with the app task (shared feeder state). */
-    if (!app_lock_take(3000u)) {
-        return web_api_write_error(resp, resp_len, "busy");
-    }
     err = app_cmd_dispatch(mqtt_route, body, body_len, "web");
-    app_lock_give();
     if (err == PORT_OK) {
         return web_api_write_ok(resp, resp_len);
     }
@@ -804,6 +768,48 @@ static int web_api_dispatch_post(web_api_route_t route,
     }
 
     return web_api_write_error(resp, resp_len, "rejected");
+}
+
+/* Web server task. Body already unlocked (key line stripped). Anything that
+ * touches feeder state runs on the app task (task-model.md § Web commands). */
+static int web_api_dispatch_post(web_api_route_t route,
+                                 const char *body,
+                                 size_t body_len,
+                                 char *resp,
+                                 size_t resp_len)
+{
+    int result = -1;
+
+    if (route == WEB_API_POST_UNLOCK) {
+        return web_api_write_ok(resp, resp_len);
+    }
+    if (route == WEB_API_POST_OTA_INSTALL) {
+        /* Answer first: the OTA stops this very server (ota-flow.md § Pre-download
+         * memory reclaim), so the app task starts it after this reply is sent. */
+        app_event_t ev;
+
+        memset(&ev, 0, sizeof(ev));
+        ev.type = EVT_OTA_INSTALL;
+        if (!app_event_post(&ev)) {
+            return web_api_write_error(resp, resp_len, "busy");
+        }
+        return web_api_write_ok(resp, resp_len);
+    }
+    if (route == WEB_API_POST_LANG) {
+        char lang[4];
+
+        if (body == NULL || !mqtt_json_find_string(body, body_len, "lang", lang, sizeof(lang)) ||
+            !web_admin_set_lang(lang)) {
+            return web_api_write_error(resp, resp_len, "rejected");
+        }
+        return web_api_write_ok(resp, resp_len);
+    }
+
+    if (web_cmd_run(web_api_execute_post, (int)route, body, body_len,
+                    resp, resp_len, &result) != WEB_CMD_RAN) {
+        return web_api_write_error(resp, resp_len, "busy");
+    }
+    return result;
 }
 
 /* Failed key: slow down password guessing (web-ui.md § Security). */

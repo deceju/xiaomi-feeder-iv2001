@@ -180,9 +180,13 @@ suspended while the download runs, so a page could not show progress).
 ### Command routing
 
 HTTP write handlers call the same `app_cmd_dispatch()` entry point as MQTT
-(after topic classification). Schedule mutations go through `schedule_cmd.c`
-shared with UART CLI and MQTT. UART CLI keeps human text output; HTTP and MQTT
-use JSON.
+(after topic classification), on the app task: the web server hands each
+state-changing POST to the app task and waits for its reply
+([task-model.md](../40-architecture/task-model.md) § Web commands). When the
+app task does not pick the command up within `[tune]` 3 s, or another web
+command is still running, the reply is `{"ok":false,"error":"busy"}` and
+nothing changed. Schedule mutations go through `schedule_cmd.c` shared with
+UART CLI and MQTT. UART CLI keeps human text output; HTTP and MQTT use JSON.
 
 ### Administration
 

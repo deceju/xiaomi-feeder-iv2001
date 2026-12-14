@@ -135,16 +135,42 @@ void vSemaphoreDelete(SemaphoreHandle_t xSemaphore)
     free(xSemaphore);
 }
 
+/* Binary semaphore: starts empty (taken). */
+SemaphoreHandle_t xSemaphoreCreateBinary(void)
+{
+    host_mutex_t *m = calloc(1, sizeof(host_mutex_t));
+
+    if (m != NULL) {
+        m->taken = true;
+    }
+    return m;
+}
+
+extern void fake_app_task_run_web_commands(void);
+
+static void (*s_block_hook)(void) = fake_app_task_run_web_commands;
+
+void freertos_shim_set_block_hook(void (*hook)(void))
+{
+    s_block_hook = hook;
+}
+
+void freertos_shim_default_block_hook(void)
+{
+    s_block_hook = fake_app_task_run_web_commands;
+}
+
 BaseType_t xSemaphoreTake(SemaphoreHandle_t xSemaphore, TickType_t xTicksToWait)
 {
     host_mutex_t *m = xSemaphore;
-
-    (void)xTicksToWait;
 
     if (m == NULL) {
         return pdFAIL;
     }
 
+    if (m->taken && xTicksToWait > 0u && s_block_hook != NULL) {
+        s_block_hook();
+    }
     if (m->taken) {
         return pdFAIL;
     }

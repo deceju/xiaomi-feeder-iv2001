@@ -33,6 +33,10 @@ BaseType_t xTaskNotify(TaskHandle_t xTaskHandle,
 #define eSetBits 1u
 
 #define taskYIELD() ((void)0)
+#ifndef taskENTER_CRITICAL
+#define taskENTER_CRITICAL() ((void)0)
+#define taskEXIT_CRITICAL()  ((void)0)
+#endif
 
 void *pvPortMalloc(size_t size);
 void vPortFree(void *ptr);

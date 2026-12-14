@@ -22,6 +22,11 @@
 #include "time_sync.h"
 #include "tz_rule.h"
 #include "web_api.h"
+#include "app.h"
+#include "semphr.h"
+
+extern void fake_app_event_q_reset(void);
+extern size_t fake_app_event_q_depth(void);
 
 static void setup_status_synced(void)
 {
@@ -326,4 +331,40 @@ void test_web_api_feed_next_reports_reason_and_new_routes(void)
     TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"lang\":\"fr\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"ota\":{\"state\":\""));
+}
+
+/* task-model.md § Web commands: a web POST runs on the app task only.
+ * Regression: the web task used to run commands itself under a lock that the
+ * app task released even when it had not got it. */
+void test_web_api_post_runs_only_when_the_app_task_picks_it_up(void)
+{
+    char resp[64];
+    const char amt[] = "{\"g\":25}";
+    const char amt2[] = "{\"g\":30}";
+    char buf[4096];
+
+    fake_config_port_reset();
+    fake_app_event_q_reset();
+
+    /* App task busy: nothing picks the command up. */
+    freertos_shim_set_block_hook(NULL);
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_post(WEB_API_POST_DISPENSE_AMOUNT, amt, strlen(amt),
+                                                    resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":false,\"error\":\"busy\"}", resp);
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NULL(strstr(buf, "\"dispense_g\":25"));
+
+    /* The withdrawn command is dropped when the app reaches it. */
+    TEST_ASSERT_TRUE(app_step());
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NULL(strstr(buf, "\"dispense_g\":25"));
+
+    /* App task running: the command runs through app_dispatch(EVT_WEB_COMMAND). */
+    freertos_shim_default_block_hook();
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_post(WEB_API_POST_DISPENSE_AMOUNT, amt2, strlen(amt2),
+                                                    resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", resp);
+    TEST_ASSERT_EQUAL_UINT(0, fake_app_event_q_depth());
+    TEST_ASSERT_GREATER_THAN(0, web_api_handle_get(WEB_API_GET_STATUS, buf, sizeof(buf)));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"dispense_g\":30"));
 }

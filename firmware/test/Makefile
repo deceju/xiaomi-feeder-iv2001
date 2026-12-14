@@ -52,7 +52,7 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/power_policy.c \
              ../src/portion_estimate.c \
              ../src/mqtt_portion.c \
-             ../src/app_lock.c \
+             ../src/web_cmd.c \
              ../src/ntp_config.c \
              ../src/mqtt_wifi_rssi.c \
              ../src/web_admin.c \

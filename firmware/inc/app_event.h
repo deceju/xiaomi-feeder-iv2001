@@ -31,6 +31,7 @@ typedef enum {
     EVT_PARK_DONE,
     EVT_TIMED_RUN_DONE,
     EVT_OTA_INSTALL,        /* web page "Install firmware update" (web-ui.md) */
+    EVT_WEB_COMMAND,        /* web POST handed to the app task (web_cmd.h) */
 } app_event_type_t;
 
 typedef enum {

@@ -100,6 +100,29 @@ Canonical event-type dispatch table: [app-event-loop.md](../30-processes/app-eve
 | `EVT_PARK_DONE` | `motor_ctrl` | Publish completion, update display |
 | `EVT_BUTTON_IRQ` | GPIO4 ISR (AW9523B INT) | Defer expander read to `app`; see `button-handling.md` |
 | `EVT_BUTTON_GESTURE` | `app` after `button_gesture` classifies hold | Gesture routing (dispense, sleep, provisioning); bring-up drains synchronously on display tick |
+| `EVT_WEB_COMMAND` | `httpd` (web POST) | Run the pending web command and wake the waiting web task — see [Web commands](#web-commands) |
+| `EVT_OTA_INSTALL` | `httpd` (`/api/ota_install`, after the reply) | `{"install":true}` OTA path ([ota-flow.md](../30-processes/ota-flow.md) § One-button install) |
+
+## Web commands
+
+The admin web server (`httpd`) never changes feeder state itself. A POST
+that changes state is handed to `app` and runs there like an MQTT command,
+with a reply. `[design]`
+
+1. The web task claims the single command slot (body, route, reply buffer).
+   Slot already in use: reply `busy`.
+2. It posts `EVT_WEB_COMMAND` and waits for `app`.
+3. `app` runs the command between its other events and signals completion;
+   the web task sends the reply it wrote.
+4. Not picked up by `app` within `[tune]` 3 s: the web task withdraws the
+   command (nothing runs), logs `command not picked up by the app in 3000 ms`
+   and replies `busy`. Once `app` has started it, the web task waits for the
+   end, because `app` writes into the web task's buffers.
+
+Exceptions that stay on the web task: `/api/unlock` (password check only),
+`/api/lang` (web page language), and `/api/ota_install`, which posts
+`EVT_OTA_INSTALL` and replies at once because the OTA stops the web server.
+GET handlers read state without a lock (single-word reads, JSON snapshots).
 
 ## Runtime snapshot
 

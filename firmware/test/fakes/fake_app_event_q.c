@@ -7,6 +7,7 @@
 
 #include "app_event.h"
 #include "app_event_port.h"
+#include "app.h"
 
 static app_event_t s_queue[APP_EVENT_QUEUE_DEPTH];
 static size_t s_head;
@@ -114,4 +115,38 @@ void fake_app_event_q_reset(void)
 size_t fake_app_event_q_depth(void)
 {
     return s_count;
+}
+
+/* Host "app task" for blocking waits on it (freertos_shim block hook): take
+ * every queued EVT_WEB_COMMAND out of the FIFO, in order, and dispatch it
+ * through the real app_dispatch(). Other events stay queued. */
+void fake_app_task_run_web_commands(void)
+{
+    app_event_t keep[APP_EVENT_QUEUE_DEPTH];
+    app_event_t run[APP_EVENT_QUEUE_DEPTH];
+    size_t nkeep = 0u;
+    size_t nrun = 0u;
+    size_t i;
+
+    while (s_count > 0u) {
+        app_event_t ev = s_queue[s_head];
+
+        s_head = (s_head + 1u) % APP_EVENT_QUEUE_DEPTH;
+        s_count--;
+        if (ev.type == EVT_WEB_COMMAND) {
+            run[nrun++] = ev;
+        } else {
+            keep[nkeep++] = ev;
+        }
+    }
+    s_head = 0u;
+    s_tail = 0u;
+    for (i = 0u; i < nkeep; i++) {
+        s_queue[s_tail] = keep[i];
+        s_tail = (s_tail + 1u) % APP_EVENT_QUEUE_DEPTH;
+        s_count++;
+    }
+    for (i = 0u; i < nrun; i++) {
+        app_dispatch(&run[i]);
+    }
 }
