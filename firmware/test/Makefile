@@ -67,7 +67,7 @@ HOST_SRCS :=              ../src/app_log.c \
              ../src/mqtt_backoff.c \
              ../src/mqtt_topics.c \
              ../src/mqtt_route.c \
-             ../src/mqtt_outbox.c \
+             ../src/mqtt_outbox.c ../src/mqtt_frame.c \
              ../src/mqtt_ha_discovery.c \
              ../src/mqtt_state.c \
              ../src/mqtt_bowl_weight.c \

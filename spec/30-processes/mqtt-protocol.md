@@ -98,6 +98,26 @@ during that publish (wrappers around the SDK socket read/write):
 `short` means a packet was cut by a read deadline. The message stays due and
 is sent again on the next drain.
 
+### Packet reads
+
+The client reads an MQTT packet in three steps: the fixed-header byte, the
+remaining-length bytes (1 to 4), then the body. Each step gets what is left of
+the caller's deadline. A short read (the 10 ms read just before a publish, the
+50 ms read after it) can therefore end between the header byte and the rest
+of a packet that is already in the socket buffer, typically a `PINGRESP`
+arriving just after the keepalive ping. The bytes left behind then shift every
+following packet: the next `PUBACK` is read as a packet of the wrong length,
+its body read waits for bytes that never come and the publish fails after
+4000 ms with `reads ok=2 short=1`.
+
+So once the header byte of a packet has been read, the remaining-length and
+body reads always get at least `[tune]` 2000 ms (`MQTT_PACKET_REST_MS`),
+whatever is left of the caller's deadline: a started packet is finished. If
+the rest of the packet still does not come, the byte stream can no longer be
+trusted: the client logs `[mqtt] packet cut after header 0x<hh>
+(<got>/<want> bytes): reconnecting` at `error` and closes the session; the
+normal reconnect follows. `[design]`
+
 `schedule/state` and `schedule/next` are recomputed every minute but sent
 only when their payload differs from the last one the broker acknowledged,
 and again on every new session.

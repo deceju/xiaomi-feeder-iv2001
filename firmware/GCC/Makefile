@@ -173,6 +173,7 @@ APP_FILES      += $(APP_PATH_SRC)/mqtt_backoff.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_topics.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_route.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_outbox.c
+APP_FILES      += $(APP_PATH_SRC)/mqtt_frame.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_ha_discovery.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_state.c
 APP_FILES      += $(APP_PATH_SRC)/mqtt_bowl_weight.c

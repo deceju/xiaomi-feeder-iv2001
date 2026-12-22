@@ -13,6 +13,7 @@
 #include "task.h"
 
 #include "app_log.h"
+#include "mqtt_frame.h"
 #include "mqtt_cred.h"
 #include "mqtt_topics.h"
 #include "provision_form.h"
@@ -40,9 +41,20 @@ static struct {
     unsigned timeouts;     /* reads that returned nothing in time */
 } s_pub_diag;
 
+/* mqtt-protocol.md § Packet reads: a started packet is always finished. */
+static mqtt_frame_t s_frame;
+static bool s_frame_cut;
+
 static int mqtt_adapter_net_read(Network *n, unsigned char *buf, int len, int timeout_ms)
 {
-    int rc = s_net_read(n, buf, len, timeout_ms);
+    int rc = s_net_read(n, buf, len, mqtt_frame_read_timeout(&s_frame, timeout_ms));
+    mqtt_frame_result_t fr = mqtt_frame_after_read(&s_frame, buf, len, rc);
+
+    if (fr.cut && !s_frame_cut) {
+        s_frame_cut = true;
+        APP_LOG_E("mqtt", "packet cut after header 0x%02x (%d/%d bytes): reconnecting",
+                  (unsigned)fr.header, fr.got, fr.want);
+    }
 
     if (rc > 0 && rc < len) {
         s_pub_diag.reads_short++;
@@ -116,6 +128,9 @@ static void mqtt_adapter_yield_locked(int timeout_ms)
 
     rc = MQTTYield(&s_client, timeout_ms);
     (void)rc;
+    if (mqtt_adapter_drop_if_cut()) {
+        return;
+    }
     if (!s_client.isconnected && s_session_up) {
         s_network.disconnect(&s_network);
         mqtt_adapter_notify_connection(false);
@@ -180,6 +195,18 @@ static void mqtt_adapter_notify_connection(bool connected)
     }
 }
 
+/* Mutex held. The byte stream is shifted after a cut packet: start over. */
+static bool mqtt_adapter_drop_if_cut(void)
+{
+    if (!s_frame_cut || !s_session_up) {
+        return false;
+    }
+    s_network.disconnect(&s_network);
+    s_client.isconnected = 0;
+    mqtt_adapter_notify_connection(false);
+    return true;
+}
+
 static port_err_t mqtt_adapter_connect(const mqtt_connect_cfg_t *cfg)
 {
     MQTTPacket_connectData data = MQTTPacket_connectData_initializer;
@@ -198,6 +225,8 @@ static port_err_t mqtt_adapter_connect(const mqtt_connect_cfg_t *cfg)
     }
 
     NewNetwork(&s_network);
+    mqtt_frame_reset(&s_frame);
+    s_frame_cut = false;
     s_net_read = s_network.mqttread;
     s_net_write = s_network.mqttwrite;
     s_network.mqttread = mqtt_adapter_net_read;
@@ -308,6 +337,10 @@ static port_err_t mqtt_adapter_publish(const char *topic,
     message.payloadlen = len;
 
     rc = MQTTPublish(&s_client, topic, &message);
+    if (mqtt_adapter_drop_if_cut()) {
+        mqtt_mutex_give();
+        return PORT_ERR_IO;
+    }
     if (rc != 0) {
         /* At most one report per minute: failures must not flood the log. */
         static TickType_t s_fail_report_tick;
