@@ -14,7 +14,8 @@ serves:
 | Engine | LinkIt MiniCLI (multi-level commands, line history) `[design]` |
 
 All UART output — CLI responses and diagnostics — uses the unified line format
-in [app-logging.md](app-logging.md): `[HH:MM:SS.mmm] [tag] message\r\n`.
+in [app-logging.md](app-logging.md): `[DD/MM HH:MM:SS] [tag] message\r\n` once the
+clock is set, `[HH:MM:SS.mmm] [tag] message\r\n` (time since boot) before.
 CLI handler lines use tag `cli`. Tables below show the **message body** after
 the tag; prepend the timestamp and `[cli] ` when writing test assertions.
 

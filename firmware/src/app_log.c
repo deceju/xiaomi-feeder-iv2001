@@ -1,4 +1,5 @@
 #include "app_log.h"
+#include "time_local.h"
 
 #include <stdarg.h>
 #include <stdbool.h>
@@ -242,6 +243,19 @@ static void app_log_format_time(char *buf, size_t len, uint32_t ms)
     (void)snprintf(buf, len, "%02u:%02u:%02u.%03u", hours, minutes, seconds, millis);
 }
 
+/* app-logging.md § Line format: local date and time once the clock is set. */
+static void app_log_format_stamp(char *buf, size_t len)
+{
+    time_local_t t;
+
+    if (time_local_now(&t)) {
+        (void)snprintf(buf, len, "%02u/%02u %02u:%02u:%02u", (unsigned)t.day,
+                       (unsigned)t.month, (unsigned)t.hour, (unsigned)t.min, (unsigned)t.sec);
+        return;
+    }
+    app_log_format_time(buf, len, app_log_now_ms());
+}
+
 static void app_log_write_raw(const char *buf, size_t len)
 {
 #ifdef HOST_TEST
@@ -299,7 +313,7 @@ static void app_log_emit(const char *tag, bool keep, const char *fmt, va_list ap
         return;
     }
 
-    app_log_format_time(ts, sizeof(ts), app_log_now_ms());
+    app_log_format_stamp(ts, sizeof(ts));
     prefix_len = snprintf(line, sizeof(line), "[%s] [%s] ", ts, tag);
     if (prefix_len < 0 || (size_t)prefix_len >= sizeof(line)) {
         return;

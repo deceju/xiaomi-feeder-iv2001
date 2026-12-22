@@ -6,6 +6,10 @@
 
 #include "app_log.h"
 #include "fake_time.h"
+#include "fake_config_port.h"
+#include "fake_time_port.h"
+#include "time_sync.h"
+#include "tz_rule.h"
 
 static char s_sink_buf[512];
 static size_t s_sink_len;
@@ -31,6 +35,7 @@ static void mirror_sink(const char *buf, size_t len, void *ctx)
 
 void test_app_log_format_timestamp_tag_and_message(void)
 {
+    time_sync_test_reset();
     fake_time_reset();
     fake_time_advance_ms(3661001u);
     app_log_test_reset();
@@ -130,4 +135,31 @@ void test_app_log_crash_note_survives_reboot(void)
     TEST_ASSERT_TRUE(app_log_prev_copy(prev, sizeof(prev)) > 0u);
     TEST_ASSERT_NOT_NULL(strstr(prev, "[crash] motor_ctrl"));
     TEST_ASSERT_NOT_NULL(strstr(prev, "burst start"));
+}
+
+/* app-logging.md § Line format: local date and time once the clock is set. */
+void test_app_log_uses_local_time_once_synced(void)
+{
+    const int64_t epoch = 1797945255;   /* 2026-12-22 13:14:15 UTC */
+
+    fake_config_port_reset();
+    fake_time_port_reset();
+    time_sync_test_reset();
+    tz_rule_test_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, tz_rule_save_posix(fake_config_port_get(), "CET-1CEST,M3.5.0,M10.5.0/3"));
+    tz_rule_init();
+    fake_time_port_set_epoch(epoch);
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    fake_time_port_queue_sync_result(true, epoch);
+    time_sync_poll(1000u);
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+
+    app_log_test_reset();
+    app_log_info("app", "heap free 77320");
+    TEST_ASSERT_EQUAL_STRING("[22/12 14:14:15] [app] heap free 77320", app_log_test_last_line());
+
+    time_sync_test_reset();
+    tz_rule_test_reset();
+    fake_time_port_reset();
 }

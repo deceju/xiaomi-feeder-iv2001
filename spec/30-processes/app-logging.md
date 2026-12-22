@@ -18,13 +18,15 @@ attach without changing call sites.
 Every log line on UART0:
 
 ```
-[HH:MM:SS.mmm] [tag] message\r\n
+[DD/MM HH:MM:SS] [tag] message\r\n      once the clock is set
+[HH:MM:SS.mmm] [tag] message\r\n        before that
 ```
 
 | Field | Rule |
 |-------|------|
-| Timestamp | Elapsed time since boot: hours, minutes, seconds, milliseconds — zero-padded (`%02u:%02u:%02u.%03u`) |
-| Time source | FreeRTOS tick (`xTaskGetTickCount` × tick period) on device; host tests use the fake tick clock |
+| Timestamp, clock set | Local date and time (time zone and DST of [time-sync.md](time-sync.md)): day/month, hours, minutes, seconds, zero-padded (`%02u/%02u %02u:%02u:%02u`), e.g. `[22/12 14:14:15]` |
+| Timestamp, clock not set | Elapsed time since boot: hours (may exceed 24), minutes, seconds, milliseconds — zero-padded (`%02u:%02u:%02u.%03u`); used from boot until the first time sync |
+| Time source | Local time from the synced clock; elapsed time from the FreeRTOS tick (`xTaskGetTickCount` × tick period) on device; host tests use the fake clocks |
 | Tag | Lowercase module name in `[brackets]` — see [Tags](#tags) |
 | Terminator | CRLF (`\r\n`) |
 
