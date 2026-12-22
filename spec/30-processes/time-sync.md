@@ -19,6 +19,9 @@ Timezone rule format and NVDM keys: [scheduler-engine.md](scheduler-engine.md)
 - **Primary:** NTP over Wi-Fi via SNTP. Server from NVDM `time/ntp` (host name: letters, digits, `.`, `-`; ≤ 63 chars), default `pool.ntp.org`, read at every sync request and logged `[time] sntp server <host>`; set from the web page. `[design]`
 - **First sync:** requested when STA reaches DHCP ready
   (`EVT_WIFI_STA_READY` → `time_sync_on_wifi_ready()`).
+- **Validity:** once a first sync has succeeded the clock stays valid while a
+  later sync is running or after it fails (the RTC keeps running): no `Time not
+  synced` problem, no `time_synced: false`, schedule unaffected. `[design]`
 - **Periodic re-sync:** every `[tune]` 6 hours while Wi-Fi stays associated
   (`time_sync_poll()` on `EVT_TIMER_TICK`).
 - **Manual:** `time sync` UART command (`time_sync_request_now()`).

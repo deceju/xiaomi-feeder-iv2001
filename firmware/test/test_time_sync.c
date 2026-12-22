@@ -214,3 +214,23 @@ void test_time_sync_request_no_network_without_wifi(void)
     time_sync_init();
     TEST_ASSERT_EQUAL(TIME_SYNC_REQUEST_NO_NETWORK, time_sync_request_now());
 }
+
+/* Regression: every 6 h resync made the clock invalid for a moment, which
+ * raised "Time not synced" (E5) and paused the schedule. */
+void test_time_sync_stays_valid_during_and_after_a_failed_resync(void)
+{
+    fake_time_port_reset();
+    time_sync_test_reset();
+    time_sync_init();
+    time_sync_on_wifi_ready();
+    TEST_ASSERT_FALSE(time_sync_is_valid());
+    fake_time_port_queue_sync_result(true, TEST_EPOCH);
+    time_sync_poll(1000u);
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+
+    TEST_ASSERT_EQUAL(TIME_SYNC_REQUEST_OK, time_sync_request_now());
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+    fake_time_port_queue_sync_result(false, 0);
+    time_sync_poll(2000u);
+    TEST_ASSERT_TRUE(time_sync_is_valid());
+}

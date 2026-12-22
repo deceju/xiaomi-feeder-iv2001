@@ -1,0 +1,106 @@
+--- a/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c
++++ b/middleware/third_party/mqtt/MQTTClient-C/src/mediatek/MQTTMediatek.c
+@@ -1,6 +1,9 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ 
++#include "FreeRTOS.h"
++#include "task.h"
++
+ #include "lwip/opt.h"
+ #include "lwip/netif.h"
+ #include "lwip/tcpip.h"
+@@ -27,42 +30,23 @@
+ int mqtt_write(Network *n, unsigned char *buffer, int len, int timeout_ms);
+ void mqtt_disconnect(Network *n);
+ 
++/* RTOS tick, not the 32 kHz counter: that one wraps every 36 h 24 min at a
++ * value that is not a power of two, and a deadline across it never expired. */
+ static unsigned int mqtt_current_time_ms(void)
+ {
+-    unsigned int current_ms = 0;
++    return (unsigned int)(xTaskGetTickCount() * portTICK_PERIOD_MS);
++}
+ 
+-#if 0  // not 2523
+-    // time in unit of 32k clock,need transfer to ms
+-    current_ms = get_current_count() / CLK32_TICK_TO_MS;
+-#else // 2523
+-    uint32_t count = 0;
+-    uint64_t count_temp = 0;
+-    hal_gpt_status_t ret_status;
+-
+-    ret_status = hal_gpt_get_free_run_count(HAL_GPT_CLOCK_SOURCE_32K, &count);
+-    if (HAL_GPT_STATUS_OK != ret_status) {
+-        printf("[%s:%d]get count error, ret_status = %d \n", __FUNCTION__, __LINE__, ret_status);
+-    }
+-    
+-    count_temp = (uint64_t)count * 1000;
+-    current_ms = (uint32_t)(count_temp / 32768);
+-    
+-#endif
+-    return current_ms;
++/* Milliseconds from now to end, <= 0 once reached; correct across a wrap. */
++static int mqtt_ms_until(unsigned int end)
++{
++    return (int)(end - mqtt_current_time_ms());
+ }
+ 
+ 
+ char expired(Timer *timer)
+ {
+-    unsigned int cur_time = 0;
+-    cur_time = mqtt_current_time_ms();
+-    if (timer->end_time < cur_time || timer->end_time == cur_time) {
+-        MQTT_DBG("MQTT expired enter");
+-        return 1;
+-    } else {
+-        MQTT_DBG("MQTT not expired");
+-        return 0;
+-    }
++    return mqtt_ms_until(timer->end_time) <= 0 ? 1 : 0;
+ }
+ 
+ 
+@@ -80,19 +64,15 @@
+ 
+ unsigned int left_ms(Timer *timer)
+ {
+-    unsigned int cur_time = 0;
+-    cur_time = mqtt_current_time_ms();
+-    if (timer->end_time < cur_time || timer->end_time == cur_time) {
+-        return 0;
+-    } else {
+-        return timer->end_time - cur_time;
+-    }
++    int left = mqtt_ms_until(timer->end_time);
++
++    return left > 0 ? (unsigned int)left : 0;
+ }
+ 
+ 
+ void InitTimer(Timer *timer)
+ {
+-    timer->end_time = 0;
++    timer->end_time = mqtt_current_time_ms();
+ }
+ 
+ 
+@@ -112,14 +92,14 @@
+     MQTT_DBG("mqtt read len=%d timer=%d ms", len, timeout_ms);
+ 
+     while (recvlen < len) {
+-        unsigned int now = mqtt_current_time_ms();
++        int left = mqtt_ms_until(deadline);
+         unsigned int remaining, poll_ms;
+ 
+-        if (now >= deadline) {
++        if (left <= 0) {
+             MQTT_DBG("mqtt read(select) timeout");
+             return recvlen > 0 ? recvlen : -2;
+         }
+-        remaining = deadline - now;
++        remaining = (unsigned int)left;
+         poll_ms = (remaining > 200) ? 200 : remaining;
+ 
+         FD_ZERO(&fdset);

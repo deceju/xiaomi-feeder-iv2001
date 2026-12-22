@@ -98,6 +98,16 @@ during that publish (wrappers around the SDK socket read/write):
 `short` means a packet was cut by a read deadline. The message stays due and
 is sent again on the next drain.
 
+### Client timers
+
+The MQTT client's deadlines (command timeout, packet reads, keepalive) use the
+RTOS tick and compare times by signed difference, so they stay correct when
+the counter wraps. The SDK's own source, the 32 kHz counter converted to ms,
+wraps every 131072 s (36 h 24 min) at a value that is not a power of two: a
+deadline set just before the wrap is then never reached and `mqtt_io` hangs
+until the broker closes the session (E9). Patch `mqtt_timer_wrap.patch`.
+`[probe]`
+
 ### Packet reads
 
 The client reads an MQTT packet in three steps: the fixed-header byte, the

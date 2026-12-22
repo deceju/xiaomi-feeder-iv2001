@@ -19,6 +19,7 @@ typedef enum {
 
 static time_sync_state_t s_state;
 static bool s_wifi_ready;
+static bool s_ever_synced;      /* the RTC was set since boot */
 static uint32_t s_last_success_ms;
 static uint32_t s_next_retry_ms;
 
@@ -27,6 +28,7 @@ static void time_sync_on_success(int64_t epoch, uint32_t now_ms)
     (void)epoch;
 
     s_state = TIME_SYNC_STATE_SYNCED;
+    s_ever_synced = true;
     s_last_success_ms = now_ms;
     s_next_retry_ms = 0;
     mqtt_config_publish_snapshot();
@@ -77,6 +79,7 @@ void time_sync_init(void)
 
     s_state = TIME_SYNC_STATE_UNKNOWN;
     s_wifi_ready = false;
+    s_ever_synced = false;
     s_last_success_ms = 0;
     s_next_retry_ms = 0;
 
@@ -151,7 +154,7 @@ time_sync_request_result_t time_sync_request_now(void)
 
 bool time_sync_is_valid(void)
 {
-    return s_state == TIME_SYNC_STATE_SYNCED;
+    return s_ever_synced;   /* also while a later sync runs */
 }
 
 bool time_sync_get_utc_epoch(int64_t *epoch_out)
@@ -169,6 +172,7 @@ void time_sync_test_reset(void)
 {
     s_state = TIME_SYNC_STATE_UNKNOWN;
     s_wifi_ready = false;
+    s_ever_synced = false;
     s_last_success_ms = 0;
     s_next_retry_ms = 0;
 }
