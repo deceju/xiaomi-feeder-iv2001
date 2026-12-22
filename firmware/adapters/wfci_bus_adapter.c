@@ -50,6 +50,10 @@ static void profile_hw_setup(wfci_bus_profile_t profile)
     case WFCI_BUS_PROFILE_FULL:
         i2c_bus_adapter_init();
         break;
+    case WFCI_BUS_PROFILE_BATTERY:
+        i2c_bus_adapter_init();
+        adc_bus_adapter_init();
+        break;
     case WFCI_BUS_PROFILE_ADC:
         adc_bus_adapter_init();
         break;
@@ -73,6 +77,10 @@ static void profile_hw_teardown(wfci_bus_profile_t profile)
     case WFCI_BUS_PROFILE_DISPLAY:
     case WFCI_BUS_PROFILE_WEIGH:
     case WFCI_BUS_PROFILE_FULL:
+        i2c_bus_adapter_deinit();
+        break;
+    case WFCI_BUS_PROFILE_BATTERY:
+        adc_bus_adapter_deinit();
         i2c_bus_adapter_deinit();
         break;
     case WFCI_BUS_PROFILE_ADC:

@@ -15,6 +15,7 @@ typedef enum {
     WFCI_BUS_PROFILE_ADC,
     WFCI_BUS_PROFILE_WEIGH,
     WFCI_BUS_PROFILE_FULL,
+    WFCI_BUS_PROFILE_BATTERY,   /* EXPANDER + ADC pin */
 } wfci_bus_profile_t;
 
 typedef enum {

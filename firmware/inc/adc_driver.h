@@ -20,6 +20,9 @@ typedef struct adc_hw {
     const config_port_t *config;
     adc_read_raw_fn read_raw;
     void (*delay_ms)(uint32_t ms);
+    /* One bus loan around the whole battery measurement (optional). */
+    port_err_t (*battery_begin)(void);
+    void (*battery_end)(void);
 } adc_hw_t;
 
 typedef struct adc_driver_state {

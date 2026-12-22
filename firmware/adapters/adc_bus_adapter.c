@@ -32,6 +32,7 @@ void adc_bus_adapter_init(void)
     }
 
     hal_gpio_init(ADC_GPIO);
+    (void)hal_gpio_disable_pull(ADC_GPIO);   /* high-impedance divider */
     hal_pinmux_set_function(ADC_GPIO, ADC_PINMUX_MODE);
     (void)hal_adc_init();
     s_adc_ready = true;

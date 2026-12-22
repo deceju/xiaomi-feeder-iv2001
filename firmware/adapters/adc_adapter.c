@@ -18,6 +18,7 @@
 static adc_driver_state_t s_state;
 static bool s_adc_ready;
 static SemaphoreHandle_t s_adc_mutex;
+static bool s_battery_loan;   /* BATTERY loan held (under s_adc_mutex) */
 
 static void adc_hal_delay_ms(uint32_t ms)
 {
@@ -56,8 +57,27 @@ static port_err_t adc_adapter_read_raw_locked(bool try_only, uint16_t *raw)
     return err;
 }
 
+static port_err_t adc_adapter_battery_begin(void)
+{
+    port_err_t err = wfci_bus_port_get()->acquire(WFCI_BUS_PROFILE_BATTERY,
+                                                  WFCI_BUS_PRIORITY_NORMAL,
+                                                  ADC_ADAPTER_MUTEX_WAIT_MS);
+
+    s_battery_loan = (err == PORT_OK);
+    return err;
+}
+
+static void adc_adapter_battery_end(void)
+{
+    s_battery_loan = false;
+    wfci_bus_port_get()->release(WFCI_BUS_PROFILE_BATTERY);
+}
+
 static port_err_t adc_adapter_read_raw(uint16_t *raw)
 {
+    if (s_battery_loan) {
+        return adc_bus_adapter_read_raw(raw);
+    }
     return adc_adapter_read_raw_locked(false, raw);
 }
 
@@ -73,6 +93,8 @@ static void adc_adapter_ensure_init(void)
     hw.config = config_port_get();
     hw.read_raw = adc_adapter_read_raw;
     hw.delay_ms = adc_hal_delay_ms;
+    hw.battery_begin = adc_adapter_battery_begin;
+    hw.battery_end = adc_adapter_battery_end;
     adc_driver_init(&s_state, &hw);
     s_adc_ready = true;
 }

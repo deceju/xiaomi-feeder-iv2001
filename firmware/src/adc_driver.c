@@ -174,7 +174,7 @@ port_err_t adc_driver_read_motor_load_ma(adc_driver_state_t *state,
     return adc_read_one_mv(state, ma);
 }
 
-static port_err_t adc_read_battery_pin_mv(adc_driver_state_t *state, uint16_t *mv)
+static port_err_t adc_read_battery_pin_mv_held(adc_driver_state_t *state, uint16_t *mv)
 {
     bool en_high = false;
     uint16_t samples[ADC_BATTERY_SAMPLE_CNT];
@@ -216,6 +216,27 @@ restore_mux:
         return PORT_ERR_IO;
     }
 
+    return err;
+}
+
+/* battery-monitoring.md § Mux exclusivity: one loan from mux switch to restore. */
+static port_err_t adc_read_battery_pin_mv(adc_driver_state_t *state, uint16_t *mv)
+{
+    port_err_t err;
+
+    if (state == NULL) {
+        return PORT_ERR_INVALID_ARG;
+    }
+    if (state->hw.battery_begin != NULL) {
+        err = state->hw.battery_begin();
+        if (err != PORT_OK) {
+            return err;
+        }
+    }
+    err = adc_read_battery_pin_mv_held(state, mv);
+    if (state->hw.battery_end != NULL) {
+        state->hw.battery_end();
+    }
     return err;
 }
 

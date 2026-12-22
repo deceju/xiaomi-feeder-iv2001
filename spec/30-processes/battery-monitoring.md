@@ -19,11 +19,19 @@ To read battery: set P1.7 = high → B1 (battery voltage divider) → COM → GP
 - During dispense, mux stays on motor path (P1.7 = low) for jam detection.
 - Battery reads happen **only** when motor is idle (commanded EN = P0.1 low —
   output latch, not pad sense; FAULT shares EN `[probe]`).
+- GPIO17 is also the chip select of the Wi-Fi link
+  ([wfci-bus-arbitration.md](wfci-bus-arbitration.md)), idle high. With the mux
+  on the battery path that level reaches the high-impedance divider, so the
+  whole measurement (mux switch, settling, samples, mux restore) runs inside
+  **one** `BATTERY` bus loan: the Wi-Fi link never drives the pin while the mux
+  is on the battery. `[design]`
 - After switching the mux to the battery, wait `[tune]` 20 ms before sampling
   (stock firmware value); the motor-current path keeps 1 ms. `[ds:NC7SB3157]`
 
 ## Sampling procedure
 
+0. Acquire one `BATTERY` bus loan (about 25 ms), released after step 6 on every
+   path, errors included. Not granted: no mux change, no sample.
 1. Verify motor is idle (P0.1 = low).
 2. Set P1.7 = high (select battery path) via AW9523B I2C write.
 3. Wait settling time.

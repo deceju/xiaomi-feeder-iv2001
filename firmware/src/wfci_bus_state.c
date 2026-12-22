@@ -12,6 +12,7 @@ static bool profile_covers_expander(wfci_bus_profile_t profile)
     return profile == WFCI_BUS_PROFILE_EXPANDER
         || profile == WFCI_BUS_PROFILE_DISPLAY
         || profile == WFCI_BUS_PROFILE_WEIGH
+        || profile == WFCI_BUS_PROFILE_BATTERY
         || profile == WFCI_BUS_PROFILE_FULL;
 }
 

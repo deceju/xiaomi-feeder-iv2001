@@ -179,7 +179,8 @@ Results arrive as `EVT_BURST_DONE`, `EVT_TIMED_RUN_DONE`, `EVT_MOTOR_FAULT`, or
 **BAT/MOT analog sense** ([battery-monitoring.md](../30-processes/battery-monitoring.md),
 [jam-detection.md](../30-processes/jam-detection.md), [analog-mux-nc7sb3157.md](../10-hardware/components/analog-mux-nc7sb3157.md)).
 NC7SB3157 select on AW9523B P1.7; sample on MT7682 GPIO17 (AUXADC0) via
-`WFCI_BUS_PROFILE_ADC` micro-loans. Bench UART `adc read motor|battery` call
+`WFCI_BUS_PROFILE_ADC` micro-loans (motor) or one `WFCI_BUS_PROFILE_BATTERY`
+loan for the whole battery measurement. Bench UART `adc read motor|battery` call
 this port synchronously on the CLI task.
 
 | Function | Signature | Behavior |

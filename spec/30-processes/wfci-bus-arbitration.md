@@ -38,7 +38,7 @@ SPI idles briefly while expander outputs latch.
 **Micro-loans only.** Never hold a loan across motor spin (2–5 s per burst),
 reverse delay, dispense completion, or display refresh timer period.
 `[tune]` Max single loan: 5 ms for `EXPANDER`, `DISPLAY`, `ADC`; 50 ms for
-`WEIGH`; 200 ms for `FULL` (sleep/wake).
+`WEIGH` and `BATTERY`; 200 ms for `FULL` (sleep/wake).
 
 AW9523B outputs latch in silicon; motor EN can stay asserted while WFCI is
 free. Motor control uses **try_acquire** expander loans for index `poll` during
@@ -54,7 +54,8 @@ samples are debounced `[tune]` 50 ms before one I2C read (retried on
 |---------|------------|------------------|
 | `EXPANDER` | GPIO14–16, I2C1 | AW9523B reset, configure, read/write |
 | `DISPLAY` | `EXPANDER` + GPIO13 TM1637 CLK | `display_port` refresh (~1 ms) |
-| `ADC` | GPIO17 AUXADC | Jam detect, battery |
+| `ADC` | GPIO17 AUXADC | Jam detect |
+| `BATTERY` | `EXPANDER` + GPIO17 AUXADC | Battery measurement, mux switch included ([battery-monitoring.md](battery-monitoring.md)) |
 | `WEIGH` | `EXPANDER` + GPIO12 UART2 TX | CS1270 sample window |
 | `FULL` | All contested pins | Sleep entry / wake |
 

@@ -9,6 +9,8 @@
 #include "fake_config_port.h"
 #include "fake_gpio_expander_port.h"
 #include "fake_time.h"
+#include "fake_wfci_bus_port.h"
+#include "wfci_bus_state.h"
 
 static uint16_t s_raw_queue[16];
 static uint8_t s_raw_queue_len;
@@ -224,4 +226,107 @@ void test_adc_driver_init_null_safe(void)
 {
     adc_driver_init(NULL, NULL);
     adc_driver_init(&s_state, NULL);
+}
+
+/* Model of the board: whenever the Wi-Fi link owns GPIO17 while the mux is on
+ * the battery, its chip select (high) charges the divider. */
+static bool s_loan;
+static bool s_divider_charged;
+static port_err_t s_loan_err;
+
+static port_err_t model_begin(void)
+{
+    if (s_loan_err == PORT_OK) {
+        s_loan = true;
+    }
+    return s_loan_err;
+}
+
+static void model_end(void)
+{
+    if (fake_gpio_expander_pin(BOARD_GPIO_ADC_MUX_PORT, BOARD_GPIO_ADC_MUX_PIN)) {
+        s_divider_charged = true;
+    }
+    s_loan = false;
+}
+
+static void model_delay(uint32_t ms)
+{
+    if (!s_loan && fake_gpio_expander_pin(BOARD_GPIO_ADC_MUX_PORT, BOARD_GPIO_ADC_MUX_PIN)) {
+        s_divider_charged = true;
+    }
+    fake_time_advance_ms(ms);
+}
+
+static port_err_t model_read(uint16_t *raw)
+{
+    if (s_read_raw_err != PORT_OK) {
+        return s_read_raw_err;
+    }
+    *raw = s_divider_charged ? 3700u : 922u;   /* 24.8 V / 6.19 V pack */
+    return PORT_OK;
+}
+
+static void adc_model_reset(void)
+{
+    adc_driver_test_reset();
+    s_state.hw.read_raw = model_read;
+    s_state.hw.delay_ms = model_delay;
+    s_state.hw.battery_begin = model_begin;
+    s_state.hw.battery_end = model_end;
+    s_loan = false;
+    s_divider_charged = false;
+    s_loan_err = PORT_OK;
+}
+
+/* Regression: the bus was lent per sample only, so the Wi-Fi link drove the
+ * divider during the settling delay and the pack read about 24.8 V. */
+void test_adc_battery_holds_the_bus_from_mux_switch_to_restore(void)
+{
+    uint16_t mv = 0u;
+
+    adc_model_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, adc_driver_read_battery_mv(&s_state, &mv));
+    TEST_ASSERT_UINT16_WITHIN(30u, 6190u, mv);
+    TEST_ASSERT_FALSE(s_loan);
+    TEST_ASSERT_FALSE(s_divider_charged);
+}
+
+void test_adc_battery_releases_the_bus_on_error_and_motor_busy(void)
+{
+    uint16_t mv = 0u;
+
+    adc_model_reset();
+    s_read_raw_err = PORT_ERR_IO;
+    TEST_ASSERT_EQUAL(PORT_ERR_IO, adc_driver_read_battery_mv(&s_state, &mv));
+    TEST_ASSERT_FALSE(s_loan);
+
+    adc_model_reset();
+    TEST_ASSERT_EQUAL(PORT_OK,
+                      fake_gpio_expander_port_get()->configure(BOARD_GPIO_BOOT_DIR_P0,
+                                                               BOARD_GPIO_BOOT_DIR_P1,
+                                                               BOARD_GPIO_MOTOR_EN_MASK,
+                                                               BOARD_GPIO_BOOT_OUT_P1));
+    TEST_ASSERT_EQUAL(PORT_ERR_BUSY, adc_driver_read_battery_mv(&s_state, &mv));
+    TEST_ASSERT_FALSE(s_loan);
+}
+
+void test_adc_battery_without_the_bus_touches_nothing(void)
+{
+    uint16_t mv = 0u;
+
+    adc_model_reset();
+    s_loan_err = PORT_ERR_BUSY;
+    TEST_ASSERT_EQUAL(PORT_ERR_BUSY, adc_driver_read_battery_mv(&s_state, &mv));
+    TEST_ASSERT_EQUAL(0u, fake_gpio_expander_set_pin_calls());
+}
+
+void test_adc_battery_bus_profile_gives_expander_access(void)
+{
+    fake_wfci_bus_reset();
+    TEST_ASSERT_EQUAL(PORT_OK, fake_wfci_bus_port_get()->acquire(WFCI_BUS_PROFILE_BATTERY,
+                                                                 WFCI_BUS_PRIORITY_NORMAL, 0u));
+    TEST_ASSERT_TRUE(wfci_bus_expander_accessible());
+    fake_wfci_bus_port_get()->release(WFCI_BUS_PROFILE_BATTERY);
+    TEST_ASSERT_FALSE(wfci_bus_expander_accessible());
 }
