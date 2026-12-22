@@ -93,6 +93,7 @@ static mqtt_connection_cb_t s_on_connection;
 static void *s_cb_ctx;
 
 static void mqtt_adapter_notify_connection(bool connected);
+static bool mqtt_adapter_drop_if_cut(void);
 
 static void mqtt_mutex_ensure(void)
 {
