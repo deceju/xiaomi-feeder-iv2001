@@ -77,6 +77,11 @@ web) or their own clear rule.
 | E7 | Not eaten | latched | See [Not-eaten alert](#not-eaten-alert) | consumption detected |
 | E9 | Task stalled | latched | See [Task watch](#task-watch) | — |
 
+**Log.** Every code that turns on or off is logged at `info`, so the log
+always says which problem was shown: `[health] problem E7 on: Not eaten
+(12 h)` (detail in brackets when there is one) and `[health] problem E7 off`.
+*Clear problem* logs one `off` line per latched code it clears.
+
 **MQTT.** Retained `petfeeder/<id>/problem` (QoS 1), published on change and on
 connect:
 

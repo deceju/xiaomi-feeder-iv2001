@@ -5,6 +5,8 @@
 #include "unity.h"
 
 #include "problem.h"
+#include "app_log.h"
+#include "fake_time.h"
 
 void test_problem_latched_and_live(void)
 {
@@ -50,4 +52,20 @@ void test_problem_priority_and_generation(void)
     TEST_ASSERT_EQUAL_UINT32(g, problem_generation());
     problem_clear(PROBLEM_NOT_EATEN);
     TEST_ASSERT_EQUAL(PROBLEM_CONNECTION, problem_top());
+}
+
+/* health-monitoring.md § Problem state, Log: the log says which code was shown. */
+void test_problem_changes_are_logged_with_code_and_detail(void)
+{
+    problem_test_reset();
+    fake_time_reset();
+    app_log_test_reset();
+
+    problem_raise(PROBLEM_NOT_EATEN, "12 h");
+    TEST_ASSERT_NOT_NULL(strstr(app_log_test_last_line(), "[health] problem E7 on: Not eaten (12 h)"));
+    problem_clear_latched();
+    TEST_ASSERT_NOT_NULL(strstr(app_log_test_last_line(), "[health] problem E7 off"));
+    problem_set_live(PROBLEM_HOPPER_EMPTY, true);
+    TEST_ASSERT_NOT_NULL(strstr(app_log_test_last_line(), "[health] problem E2 on: Hopper empty"));
+    problem_test_reset();
 }

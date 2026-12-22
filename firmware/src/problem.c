@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app_log.h"
+
 static volatile uint16_t s_mask;
 static char s_detail[PROBLEM_CODE_MAX][PROBLEM_DETAIL_MAX];
 static volatile uint32_t s_gen;
@@ -34,6 +36,18 @@ static bool problem_valid(problem_code_t code)
     return code > PROBLEM_NONE && code < PROBLEM_CODE_MAX && s_names[code] != NULL;
 }
 
+static void problem_log_change(problem_code_t code, bool on)
+{
+    if (!on) {
+        app_log_info("health", "problem E%u off", (unsigned)code);
+    } else if (s_detail[code][0] != '\0') {
+        app_log_info("health", "problem E%u on: %s (%s)", (unsigned)code, s_names[code],
+                     s_detail[code]);
+    } else {
+        app_log_info("health", "problem E%u on: %s", (unsigned)code, s_names[code]);
+    }
+}
+
 static void problem_set_bit(problem_code_t code, bool on)
 {
     uint16_t bit = (uint16_t)(1u << code);
@@ -42,6 +56,7 @@ static void problem_set_bit(problem_code_t code, bool on)
     if (next != s_mask) {
         s_mask = next;
         s_gen++;
+        problem_log_change(code, on);
     }
 }
 
@@ -77,10 +92,18 @@ void problem_clear(problem_code_t code)
 void problem_clear_latched(void)
 {
     uint16_t next = (uint16_t)(s_mask & s_live_mask);
+    unsigned code;
 
     if (next != s_mask) {
+        uint16_t cleared = (uint16_t)(s_mask & ~next);
+
         s_mask = next;
         s_gen++;
+        for (code = 1u; code < PROBLEM_CODE_MAX; code++) {
+            if ((cleared & (1u << code)) != 0u) {
+                problem_log_change((problem_code_t)code, false);
+            }
+        }
     }
 }
 
